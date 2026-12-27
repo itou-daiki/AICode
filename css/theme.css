@@ -1780,7 +1780,9 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
 .topbar { --topbar-min: 64px; column-gap: .45rem; }
 .topbar .brand-name { font: 700 1.38rem/1.2 var(--font-sans); letter-spacing: -.035em; color: var(--c-mark-deep); border: 0; }
 .brand small { display: none; }
+.topbar .brand-name .author { text-transform: none; display: block; font: 400 10px/1.35 var(--font-sans); color: var(--c-ink); letter-spacing: 0; white-space: normal; }
 .topbar .brand { order: -1; }
+#panel-code .panel-head, #panel-code .panel-tools { flex-wrap: wrap; row-gap: 4px; }
 .topbar .dit-link { order: -2; }
 .topbar .btn { border-radius: 5px; min-height: 34px; }
 .topbar .btn-run:hover:not(:disabled) { background: var(--c-mark-deep); color: var(--c-paper); }

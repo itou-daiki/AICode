@@ -207,6 +207,19 @@ export function createWorkbench(options) {
   const sharedKey = `${storageKey}_shared`;
   // 保存したものを戻し終えるまでは、空の画面で上書きしない
   let restored = false;
+  // The current editor is authoritative, even when it cannot sync to blocks.
+  document.getElementById('code-download')?.addEventListener('click', () => {
+    const file = document.createElement('a');
+    const source = editor.getValue();
+    if (!source.trim()) {
+      editor.focus();
+      return;
+    }
+    file.href = URL.createObjectURL(new Blob([source], { type: 'text/plain;charset=utf-8' }));
+    file.download = drawing ? 'sketch.py' : 'easyCode.py';
+    file.click();
+    setTimeout(() => URL.revokeObjectURL(file.href), 3000);
+  });
 
   function saveNow() {
     if (!restored) return;
