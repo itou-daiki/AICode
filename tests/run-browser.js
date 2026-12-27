@@ -1283,7 +1283,11 @@ async function main() {
   try {
     group('準備');
     defineBlocks({ drawing: true });
-    const workspace = Blockly.inject('blockly-area', { toolbox: buildToolbox({ drawing: true }) });
+    const workspace = Blockly.inject('blockly-area', {
+      media: 'https://cdn.jsdelivr.net/npm/blockly@11.2.1/media/',
+      sounds: false,
+      toolbox: buildToolbox({ drawing: true }),
+    });
     check('ブロックの土台ができる', Boolean(workspace));
 
     summary.textContent = 'Python の準備をしています…（30秒ほどかかります）';

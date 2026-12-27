@@ -16,8 +16,6 @@ import { addTipsLinks } from './tipslinks.js';
 import { callGemini, chatWithAI, hasApiKey } from './ai.js';
 import { runUserCode, explainError, suggestFix } from './pyrun.js';
 import { noticeSilentMistakes, noticeSketchNames, noticeCommonMistakes } from './pyfix.js';
-import { toKtph } from './ktph.js';
-import { SKETCH_NAMES } from './humanize.js';
 import { setIconLabel } from './icons.js';
 import { attachSymbolBar } from './symbolbar.js';
 
@@ -423,6 +421,7 @@ async function runCode() {
 
   stopAnimation(null);
   clearCanvas();
+  if (matchMedia('(max-width: 1080px)').matches) $('panel-canvas').scrollIntoView({ block: 'nearest' });
 
   if (!code.trim()) {
     output.textContent = '実行するコードがありません。サンプルから選んでください。';
@@ -834,55 +833,7 @@ function setupControls() {
 
   $('flow-refresh').addEventListener('click', () => bench.renderFlowchart(true));
 
-  // 今書いているコードを、共通テストの表記で見せる。
-  // 通常の Python が、試験ではどう書かれるのかを見比べられる。
-  $('flow-ktph').addEventListener('click', () => {
-    const button = $('flow-ktph');
-    const showing = button.classList.toggle('is-on');
-    const container = $('flowchart');
-
-    if (!showing) { bench.renderFlowchart(true); return; }
-
-    // コードを直した直後は、図の描き直しが控えている。
-    // それが後から走ると、せっかく出した表記を上書きしてしまうので、
-    // 先に済ませてから差し替える。
-    if (bench.scheduleFlowchart && bench.scheduleFlowchart.cancel) {
-      bench.scheduleFlowchart.cancel();
-    }
-
-    const { text, warnings } = toKtph(bench.getCode(), { sketch: true });
-    container.innerHTML = '';
-    const box = document.createElement('pre');
-    box.className = 'console';
-    box.style.margin = '0';
-    box.style.width = '100%';
-    box.textContent = text || 'コードを書くと、ここに共通テストの表記で出ます';
-    container.appendChild(box);
-
-    // 絵を描く命令は共通テストの表記に無い。この画面で決めた書き方だと、はっきり伝える。
-    if (text) {
-      const legend = document.createElement('div');
-      legend.className = 'note';
-      // 表記の中でも、変数の名前は試験と同じく英字のまま残す。使っているものだけ意味を添える
-      const used = [...new Set(text.match(/(?<![\w.])[A-Za-z_]\w*(?![\w(])/g) || [])]
-        .filter(name => Object.hasOwn(SKETCH_NAMES, name) && !/^(PI|TWO_PI|HALF_PI|QUARTER_PI)$/.test(name));
-      const names = used.length ? `${used.map(name => `${name} は${SKETCH_NAMES[name]}`).join('、')}です。` : '';
-      legend.textContent = '「円を描く」「背景色を決める」など絵を描く命令と、「関数」「外の変数」は、'
-        + '共通テストの表記にはないので、この画面で決めた書き方です。'
-        + '乱数(a, b) は a 以上 b 未満の数です。' + names;
-      container.appendChild(legend);
-    }
-
-    if (warnings.length) {
-      const note = document.createElement('div');
-      note.className = 'note is-warn';
-      const lines = [...new Set(warnings.map(w => w.line))].join(', ');
-      note.textContent = `${lines} 行目は、共通テスト用の表記には無い書き方です。`;
-      container.appendChild(note);
-    }
-  });
-
-$('flow-zoom-in').addEventListener('click', () => bench.zoomFlowchart(1.25));
+  $('flow-zoom-in').addEventListener('click', () => bench.zoomFlowchart(1.25));
   $('flow-zoom-out').addEventListener('click', () => bench.zoomFlowchart(0.8));
 $('flow-save-png').addEventListener('click', async () => {
   try {

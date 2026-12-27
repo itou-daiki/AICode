@@ -1,29 +1,29 @@
 ---
 name: easyCode
-description: 白い方眼の紙に朱 1 色。番号つきレーンと結線でプログラムの 4 つの姿をつなぐ、教室の投影に耐えるデザインシステム。
+description: 白い画面に青 1 色。番号つきレーンと結線でプログラムの 4 つの姿をつなぐ、教室の投影に耐えるデザインシステム。
 colors:
-  paper: "#FCFCFA"
-  paper-2: "#F4F5F2"
-  paper-3: "#EAEBE6"
-  rule: "#D8DAD3"
-  rule-faint: "#E3E5DF"
-  rule-major: "#D2D5CD"
-  ink: "#16181A"
-  ink-2: "#4A4E52"
-  ink-3: "#63686C"
+  paper: "#FFFFFF"
+  paper-2: "#F6F9FD"
+  paper-3: "#EAF3FF"
+  rule: "#DBE4EF"
+  rule-faint: "#E7EEF6"
+  rule-major: "#C6D4E5"
+  ink: "#17202C"
+  ink-2: "#384B61"
+  ink-3: "#556070"
   ink-on-mark: "#FFFFFF"
-  mark: "#C0392B"
-  mark-deep: "#9C2C20"
-  mark-faint: "#F6E4E1"
+  mark: "#106CC6"
+  mark-deep: "#0F5FA8"
+  mark-faint: "#EAF4FF"
   hold: "#8A6D1F"
-  void: "#63686C"
-  code-bg: "#F4F5F2"
-  code-gutter: "#63686C"
+  void: "#556070"
+  code-bg: "#F6F9FD"
+  code-gutter: "#556070"
   code-keyword: "#A32B1E"
   code-string: "#2F6B3A"
   code-number: "#1F4E79"
   code-comment: "#5A5F63"
-  code-line: "#E2E4DE"
+  code-line: "#E1EDFB"
 typography:
   display:
     fontFamily: "BIZ UDPGothic, Hiragino Sans, Noto Sans JP, sans-serif"
@@ -193,6 +193,14 @@ components:
     typography: "{typography.code}"
     rounded: "0"
 ---
+
+# easyCode の画面設計（2026年12月）
+
+easyStat と共通の白地に、紺の見出しと 2px の下線を使う。アプリ名は #0F5FA8、主な操作と区画を識別する A〜E は #106CC6、区画の罫線は #DBE4EF。消去操作には赤を使い、確定前に確認する。
+端末のダークモードでは背景と文字の明暗を切り替え、図とキャンバスは白地を保つ。コードとブロックは構文や種類の色分けを維持する。実装上の色と余白は `css/theme.css` を参照。
+
+以下は刷新前の設計記録。従来の朱色、背景の方眼、配色や角の指定より上記を優先する。
+
 
 # Design System: easyCode
 

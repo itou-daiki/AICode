@@ -7,7 +7,7 @@
 //
 // どちらも同じ pyrun.js を通すので、エラーの行番号は学習者のコードと 1 対 1 のまま。
 
-import { runUserCode, withBrowserInput } from './pyrun.js';
+import { runUserCode } from './pyrun.js';
 
 /**
  * 台本の入力（決めた値を上から順に返す）
@@ -92,7 +92,7 @@ export async function runProgram(pyodide, options) {
   const handler = inputHandler || createScriptedInput(inputLines(inputs));
   pyodide.globals.set('custom_input', handler);
 
-  return runUserCode(pyodide, withBrowserInput(code), { element, prelude, capture, seconds });
+  return runUserCode(pyodide, code, { browserInput: true, element, prelude, capture, seconds });
 }
 
 /**

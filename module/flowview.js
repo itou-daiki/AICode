@@ -36,10 +36,10 @@ function configureMermaid(htmlLabels = true) {
     theme: 'base',
     fontFamily: '"BIZ UDPGothic", "Hiragino Sans", sans-serif',
     themeVariables: {
-      primaryColor: '#FCFCFA',
-      primaryBorderColor: '#4A4E52',
-      primaryTextColor: '#16181A',
-      lineColor: '#4A4E52',
+      primaryColor: '#FFFFFF',
+      primaryBorderColor: '#384B61',
+      primaryTextColor: '#17202C',
+      lineColor: '#384B61',
       fontSize: '13px',
     },
     flowchart: {
@@ -106,6 +106,7 @@ export async function renderFlowchart(container, python, options = {}) {
   try {
     await setupMermaid();
     const { svg } = await exclusive(() => mermaid.render(id, result.definition));
+    if (options.isCurrent && !options.isCurrent()) return {};
     container.innerHTML = svg;
     definitions.set(container, result.definition);
     fitFlowchart(container, { fit });
@@ -122,6 +123,7 @@ export async function renderFlowchart(container, python, options = {}) {
     console.error('フローチャートの描画に失敗:', e);
     document.getElementById(id)?.remove();
     document.getElementById(`d${id}`)?.remove();
+    if (options.isCurrent && !options.isCurrent()) return {};
     container.innerHTML = '';
     definitions.delete(container);
     const failed = document.createElement('div');

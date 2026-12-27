@@ -18,9 +18,8 @@ import {
 import { appendTypedInput } from './lessons-run.js';
 import { addHalfWidthControl } from './halfwidth.js';
 import { addTipsLinks } from './tipslinks.js';
-import { runUserCode, explainError, suggestFix } from './pyrun.js';
+import { runUserCode, needsInput, explainError, suggestFix } from './pyrun.js';
 import { noticeCommonMistakes } from './pyfix.js';
-import { toKtph } from './ktph.js';
 import { setIconLabel } from './icons.js';
 import { attachSymbolBar } from './symbolbar.js';
 // AI は任意だが、キーの保存欄はこの画面にもあるので読み込んでおく
@@ -89,7 +88,7 @@ function setupRuntimeInput() {
   };
 
   $('runtime-input-submit').addEventListener('click', send);
-  input.addEventListener('keypress', (e) => { if (e.key === 'Enter') send(); });
+  input.addEventListener('keypress', (e) => { if (e.key === 'Enter' && !e.isComposing) send(); });
 }
 
 /** Python の input() をブラウザの入力欄に置き換える */
@@ -136,6 +135,7 @@ function cancelInputWait() {
   inputReject = null;
   $('runtime-input-container').style.display = 'none';
   $('runtime-input-container').classList.remove('is-asking', 'is-flash');
+  $('runtime-input').value = '';
   if (reject) reject(new Error('入力を待たずに止めました'));
   return true;
 }
@@ -149,6 +149,7 @@ async function runCode() {
 
 async function runCodeOnce() {
   exitStepMode();
+  if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'nearest' });
 
   const output = $('output');
   const button = $('run-btn');
@@ -171,14 +172,8 @@ async function runCodeOnce() {
   button.disabled = true;
 
   try {
-    // input() はブラウザの入力欄で受けるので、await に置き換えて動かす。
-    // 行の数は変えないので、エラーの行番号はずれない。
-    if (code.includes('input(')) {
-      pyodide.globals.set('custom_input', createCustomInput());
-    }
-    const source = code.replace(/\binput\(/g, 'await custom_input(');
-
-    const result = await runUserCode(pyodide, source, { element: output });
+    pyodide.globals.set('custom_input', createCustomInput());
+    const result = await runUserCode(pyodide, code, { element: output, browserInput: true });
     if (runCancelled) {
       output.append('\n（入力を待たずに、実行を止めました）');
     } else if (result.error) {
@@ -258,13 +253,13 @@ const typedInputs = [];
  */
 function updateStepInputs() {
   const asking = $('runtime-input-container').style.display === 'flex';
-  const needed = bench.getCode().includes('input(') && !asking;
+  const needed = needsInput(pyodide, bench.getCode()) && !asking;
   $('step-inputs').classList.toggle('is-visible', needed);
 }
 
 /** ステップ実行を始める */
 async function startStepMode() {
-  cancelInputWait();
+  if (cancelInputWait()) await currentRun;
   const code = bench.getCode();
   const output = $('output');
   const button = $('step-btn');
@@ -280,8 +275,7 @@ async function startStepMode() {
   // ステップ実行は「先に最後まで走らせて記録する」しくみなので、
   // 途中で入力を聞くことができない。input() の値はこの欄に先に書いてもらう。
   // 書かずに始めると空文字で進んでしまい、最も分かりにくいつまずきになる。
-  const inputCount = (code.match(/\binput\(/g) || []).length;
-  if (inputCount > 0 && inputs.length === 0) {
+  if (needsInput(pyodide, code) && inputs.length === 0) {
     updateStepInputs();
     const box = $('step-input-values');
     box.focus();
@@ -463,8 +457,11 @@ function setupControls() {
       okLabel: '全消去する',
     });
     if (!ok) return;
-    cancelInputWait();
+    if (cancelInputWait()) await currentRun;
     exitStepMode();
+    $('step-input-values').value = '';
+    $('runtime-input').value = '';
+    showFix(null);
     // 消す前のコードを控えておき、通知の「元に戻す」で戻せるようにする
     const before = bench.getCode();
     bench.clearAll();
@@ -494,41 +491,7 @@ function setupControls() {
 
   $('flow-refresh').addEventListener('click', () => bench.renderFlowchart(true));
 
-  // 今書いているコードを、共通テストの表記で見せる。
-  // 通常の Python が、試験ではどう書かれるのかを見比べられる。
-  $('flow-ktph').addEventListener('click', () => {
-    const button = $('flow-ktph');
-    const showing = button.classList.toggle('is-on');
-    const container = $('flowchart');
-
-    if (!showing) { bench.renderFlowchart(true); return; }
-
-    // コードを直した直後は、図の描き直しが控えている。
-    // それが後から走ると、せっかく出した表記を上書きしてしまうので、
-    // 先に済ませてから差し替える。
-    if (bench.scheduleFlowchart && bench.scheduleFlowchart.cancel) {
-      bench.scheduleFlowchart.cancel();
-    }
-
-    const { text, warnings } = toKtph(bench.getCode());
-    container.innerHTML = '';
-    const box = document.createElement('pre');
-    box.className = 'console';
-    box.style.margin = '0';
-    box.style.width = '100%';
-    box.textContent = text || 'コードを書くと、ここに共通テストの表記で出ます';
-    container.appendChild(box);
-
-    if (warnings.length) {
-      const note = document.createElement('div');
-      note.className = 'note is-warn';
-      const lines = [...new Set(warnings.map(w => w.line))].join(', ');
-      note.textContent = `${lines} 行目は、共通テスト用の表記には無い書き方です。`;
-      container.appendChild(note);
-    }
-  });
-
-$('flow-zoom-in').addEventListener('click', () => bench.zoomFlowchart(1.25));
+  $('flow-zoom-in').addEventListener('click', () => bench.zoomFlowchart(1.25));
   $('flow-zoom-out').addEventListener('click', () => bench.zoomFlowchart(0.8));
 $('flow-save-png').addEventListener('click', async () => {
   try {
@@ -555,7 +518,7 @@ $('flow-save-png').addEventListener('click', async () => {
     e.currentTarget.classList.toggle('is-on', japanese);
     toast(japanese ? '日本語で表記します' : 'コードのまま表記します');
   });
-  $('output-clear').addEventListener('click', () => { $('output').textContent = ''; showCommonNotes([]); });
+  $('output-clear').addEventListener('click', () => { $('output').textContent = ''; showFix(null); showCommonNotes([]); });
 
   // コードの「元に戻す」「やり直す」。ブロックの側には、もとからボタンがある
   const historyButton = (id, redo) => $(id).addEventListener('click', () => {
@@ -651,10 +614,7 @@ async function init() {
     // 初めて開いた人には、何から始めればよいかを出力欄で一言だけ伝える。
     // 同じ説明はヒントの「初めての人へ」にもあり、あとから読み返せる
     if (!safeStorage.get(FIRST_VISIT_KEY)) {
-      $('output').textContent =
-        'ようこそ。ブロックの区画の道具箱からブロックを置くと、Python のコードが同時に生成されます。\n'
-        + '①「実行」で動かす　②「ステップ実行」で 1 行ずつ確かめる　③ 図の区画で流れを見る\n'
-        + '書いたものは、このブラウザに自動で保存されます。（この説明は、ヒントの「初めての人へ」でまた読めます）';
+      $('output').textContent = '「実行」でコードを動かします。1 行ずつ確かめるには「ステップ実行」を選んでください。';
       $('welcome-box').open = true;
       safeStorage.set(FIRST_VISIT_KEY, '1');
     }
@@ -729,6 +689,7 @@ async function init() {
   loader.style.display = 'none';
   try {
     pyodide = await bootPython({ statusEl: $('output') });
+    updateStepInputs();
     $('run-btn').disabled = false;
     $('step-btn').disabled = false;
   } catch (error) {

@@ -169,16 +169,16 @@
       /* コードの区画は下に記号ボタンが並ぶので、そのぶん高くとる */
       #workspace {
         grid-template-columns: 1fr;
-        grid-template-rows: minmax(420px, 1.3fr) repeat(3, minmax(300px, 1fr));
+        grid-template-rows: clamp(420px, 58vh, 600px) repeat(3, clamp(340px, 50vh, 520px));
         grid-template-areas: "code" "flow" "blocks" "output";
       }
       body.layout-3 #workspace {
-        grid-template-rows: minmax(420px, 1.3fr) repeat(2, minmax(300px, 1fr));
+        grid-template-rows: clamp(420px, 58vh, 600px) repeat(2, clamp(340px, 50vh, 520px));
         grid-template-areas: "code" "flow" "output";
       }
       body.layout-2 #workspace {
         grid-template-columns: 1fr;
-        grid-template-rows: auto minmax(460px, 1.3fr) minmax(320px, 1fr);
+        grid-template-rows: auto clamp(460px, 60vh, 620px) clamp(340px, 50vh, 520px);
         grid-template-areas: "tabs" "stage" "output";
       }
       /* 拡大したときは、狭い画面でも画面いっぱいに広げる */
@@ -198,6 +198,7 @@
   </div>
 
   <header class="topbar">
+    <a class="dit-link" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）"><img src="dit-lab.png" alt="DIT-Lab" width="86" height="86"></a>
     <button id="toggle-sidebar" class="btn sidebar-toggle" aria-expanded="false" data-label="ヒント"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 4h5a2 2 0 0 1 2 2v10a2 2 0 0 0-2-2H4z"/><path d="M16 4h-5a2 2 0 0 0-2 2v10a2 2 0 0 1 2-2h5z"/></svg><span class="sidebar-toggle-label">ヒント</span></button>
     <a class="brand" href="index.html">
       <span class="brand-name">easyCode<small>01 コーディング</small></span>
@@ -241,8 +242,9 @@
       <details class="expander" id="welcome-box">
         <summary><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M10 3a5 5 0 0 0-3 9v2h6v-2a5 5 0 0 0-3-9z"/><path d="M8 17h4"/></svg>初めての人へ</summary>
         <div class="expander-body stack">
-          <p>ブロックの区画（C）の道具箱からブロックを置くと、Python のコードが同時に生成されます。コードの区画（A）に直接書いてもかまいません。</p>
-          <p>①「実行」で動かす　②「ステップ実行」で 1 行ずつ確かめる　③ 図の区画（B）で流れを見る</p>
+          <p>はじめての方は<a href="lessons.html">レッスンで文字を表示する</a>ところから試せます。</p>
+          <p>A に Python を書くと、B に処理の流れ、C に対応するブロックが表示されます。C の道具箱からブロックを置いても、A のコードが変わります。</p>
+          <p>「実行」を押すと、D に結果が出ます。「ステップ実行」では、1 行ずつ変数の値を確かめられます。</p>
           <p>記号が打ちにくいときは、コードの下の記号ボタンを押すと入ります。「？ 記号の打ち方」でキーの場所も分かります。</p>
           <p>書いたものは、このブラウザに自動で保存されます。</p>
         </div>

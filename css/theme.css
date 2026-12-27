@@ -1,74 +1,47 @@
-/* ============================================================
- * easyCode デザインシステム
- *
- * THESIS: 番号つきの行と、行どうしを結ぶ線。同じ 1 本のプログラムが
- *   コード・ブロック・図・共通テスト表記のどの姿でも、必ず同じ行番号に
- *   並ぶ。分野の定番（角丸カードの反復・絵文字の見出し・紫）を使わない。
- * OWN-WORLD: 白い方眼の地に、朱 1 色。すべての区画は番号つきレーンに
- *   吸着し、左端に凡例の帯が固定される。両端の余白は必ず残し、何も画面の
- *   端まで伸びない。強調は「色を足す」ではなく「朱の面に白で抜く」。
- *   状態は色ではなく線の描き分けで表す（実線＝進行中／切れ目＝未着手／
- *   二重線＝いま開いている／端の丸＝取り消せない操作）。
- *   朱の「面」は主となる操作（実行）ただ 1 つに取っておく。いま開いている
- *   場所（モードのレーン、凡例の行、タブ）は、朱の太い罫で示す。
- * STORY: 学習者は左の凡例で今どこにいるかを知り、中央で予想を書き、
- *   右で走らせて、同じ行が 4 つの姿で光るのを見る。レッスンの「並べて結ぶ」は、
- *   Python と共通テスト表記を左右に置き、間の帯で同じ行番号どうしを線で結ぶ。
- * FIRST VIEWPORT: 上端に番号つきのモード帯（01〜04）。左に固定の凡例。
- *   中央に課題、右にコードと結果。主となる操作は、朱の面に白抜きで 1 画面に 1 つ。
- * FORM: 結線表（normalled jackfield）を白地に移したもの。
- *   自分の並びの 5 番目ではなく、利用者が選んだ挑戦者。seed: dc227d86
- * FINISH: unreviewed and undocumented is unfinished; this build ends with
- *   the finish review, the verdict, DESIGN.md, and every shipping raster
- *   carrying its provenance.
- * ---------------------------------------------------------- */
-
-/* ------------------------------------------------------------
- * 1. トークン
- * ---------------------------------------------------------- */
+/* easyCode — コード・図・ブロック・実行結果の共通テーマ */
 :root {
-  /* --- 地：白い方眼 ---
-     教室のプロジェクターに映す前提。暗い地は沈むので使わない。 */
-  --c-paper:         #FCFCFA;  /* 紙 */
-  --c-paper-2:       #F4F5F2;  /* 一段沈めた面（凡例・見出しの帯） */
-  --c-paper-3:       #EAEBE6;  /* さらに沈めた面（コードの地） */
-  --c-rule:          #D8DAD3;  /* 方眼の主罫 */
-  --c-rule-faint:    #E3E5DF;  /* 方眼の細罫（8px） */
-  --c-rule-major:    #D2D5CD;  /* 方眼の主罫（32px）。投影しても残る */
+  /* --- 地：白い背景 ---
+     教室のプロジェクターに映す前提。標準は明るい地。 */
+  --c-paper:         #FFFFFF;  /* 紙 */
+  --c-paper-2:       #F6F9FD;  /* 一段沈めた面（凡例・見出しの帯） */
+  --c-paper-3:       #EAF3FF;  /* さらに沈めた面（コードの地） */
+  --c-rule:          #DBE4EF;  /* 方眼の主罫 */
+  --c-rule-faint:    #E7EEF6;  /* 方眼の細罫（8px） */
+  --c-rule-major:    #C6D4E5;  /* 方眼の主罫（32px）。投影しても残る */
 
   /* --- 墨：文字 --- */
-  --c-ink:           #16181A;
-  --c-ink-2:         #4A4E52;
-  --c-ink-3:         #63686C;  /* 薄墨。小さい字でも 5:1 以上 */
-  --c-ink-on-mark:   #FFFFFF;  /* 朱の面に抜く白 */
+  --c-ink:           #17202C;
+  --c-ink-2:         #384B61;
+  --c-ink-3:         #556070;  /* 薄墨。小さい字でも 5:1 以上 */
+  --c-ink-on-mark:   #FFFFFF;  /* 青の面に抜く白 */
 
-  /* --- 朱：ただ 1 色の信号 ---
+  /* --- 青：ただ 1 色の信号 ---
      いま動いているもの、いま選ばれているもの、主となる操作。
      正誤や種類は色で表さない（線の描き分けで表す）。 */
-  --c-mark:          #C0392B;
-  --c-mark-deep:     #9C2C20;  /* 押し込んだとき */
-  --c-mark-faint:    #F6E4E1;  /* 朱の面をごく薄く敷く */
+  --c-mark:          #106CC6;
+  --c-mark-deep:     #0F5FA8;  /* 押し込んだとき */
+  --c-mark-faint:    #EAF4FF;  /* 青の面をごく薄く敷く */
 
   /* --- 例外の 2 色 ---
      線の描き分けだけでは危ういところにだけ使う。面には使わない。 */
   --c-hold:          #7A5F18;  /* 保留・注意（細線と文字だけ）。沈めた面の上でも 5:1 以上 */
-  --c-control-line:  #858A8E;  /* 入力欄など、押せる・打てる部品の縁。面との差 3:1 以上 */
-  --c-void:          #63686C;  /* 無効・未着手（墨の薄い方） */
+  --c-control-line:  #78879A;  /* 入力欄など、押せる・打てる部品の縁。面との差 3:1 以上 */
+  --c-void:          #556070;  /* 無効・未着手（墨の薄い方） */
 
-  /* --- コード面（白地。暗い IDE 風にはしない） --- */
-  --c-code-bg:       #F4F5F2;
-  --c-code-gutter:   #63686C;  /* 行番号。紙の上で 5:1 以上 */
-  --c-code-ink:      #16181A;
+  /* --- コード面（明るい配色） --- */
+  --c-code-bg:       #F6F9FD;
+  --c-code-gutter:   #556070;  /* 行番号。紙の上で 5:1 以上 */
+  --c-code-ink:      #17202C;
   --c-code-keyword:  #A32B1E;
   --c-code-string:   #2F6B3A;
   --c-code-number:   #1F4E79;
   --c-code-comment:  #5A5F63;
-  --c-code-line:     #E2E4DE;
+  --c-code-line:     #E1EDFB;
 
   /* --- 書体 ---
      BIZ UD 系は、日本の教材と役所の文書のための書体。この題材の世界の物。
      Archivo Narrow は番号と凡例のための、詰まったグロテスク。 */
-  --font-sans: 'BIZ UDPGothic', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  --font-sans: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic', Meiryo, sans-serif;
   --font-grid: 'BIZ UDGothic', 'Hiragino Sans', monospace;  /* 全角がマスに揃う */
   --font-label: 'Archivo Narrow', 'BIZ UDGothic', sans-serif;
   --font-mono: 'Sometype Mono', 'BIZ UDGothic', ui-monospace, monospace;
@@ -138,22 +111,13 @@
   --c-ok-soft:  var(--c-paper-2);
   --c-warn:     var(--c-hold);
   --c-warn-soft: var(--c-paper-2);
-  --c-bad:      var(--c-mark);
-  --c-bad-soft: var(--c-mark-faint);
+  --c-bad:      #AC3027;
+  --c-bad-soft: #FFF1EE;
   --c-shell:    var(--c-paper);
   --c-code-bg-2: var(--c-paper-3);
 }
 
-/* 方眼。地そのものが罫でできている（背景画像ではなく、面の材質） */
-.grid-ground {
-  background-color: var(--c-paper);
-  background-image:
-    linear-gradient(to right, var(--c-rule-major) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--c-rule-major) 1px, transparent 1px),
-    linear-gradient(to right, var(--c-rule-faint) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--c-rule-faint) 1px, transparent 1px);
-  background-size: 32px 32px, 32px 32px, 8px 8px, 8px 8px;
-}
+.grid-ground { background: var(--c-paper-2); }
 
 /* ------------------------------------------------------------
  * 2. ベース
@@ -178,13 +142,6 @@ body {
   line-height: 1.75;
   color: var(--c-ink);
   background: var(--c-paper);
-  /* 地そのものが方眼。背景画像ではなく、面の材質として敷く */
-  background-image:
-    linear-gradient(to right, var(--c-rule-major) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--c-rule-major) 1px, transparent 1px),
-    linear-gradient(to right, var(--c-rule-faint) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--c-rule-faint) 1px, transparent 1px);
-  background-size: 32px 32px, 32px 32px, 8px 8px, 8px 8px;
 }
 
 h1, h2, h3, h4 {
@@ -212,7 +169,7 @@ table, .test-table, .mock-table, .CodeMirror-linenumber {
   font-variant-numeric: tabular-nums;
 }
 
-/* キーボードで進んだとき、今どこにいるかを朱で示す */
+/* キーボードで進んだとき、今どこにいるかを青で示す */
 :focus-visible {
   outline: 2px solid var(--c-mark);
   outline-offset: 2px;
@@ -336,8 +293,8 @@ kbd {
 
 /* --- モードの帯：番号つきレーン ---
    01〜04 の番号は、この画面ぜんぶを貫く「行番号」の考えの入口。
-   いま開いているレーンは、朱の太い罫で示す。
-   朱の「面」は主となる操作（実行）だけに取っておく（1 画面に 1 つ）。 */
+   いま開いているレーンは、青の太い罫で示す。
+   青の「面」は主となる操作（実行）だけに取っておく（1 画面に 1 つ）。 */
 .mode-switch {
   display: flex;
   align-items: stretch;
@@ -350,7 +307,7 @@ kbd {
   justify-content: center;
   gap: 1px;
   min-width: 74px;
-  /* 下に朱の罫を引くので、字がぶつからないだけの余白を空けておく */
+  /* 下に青の罫を引くので、字がぶつからないだけの余白を空けておく */
   padding: 6px var(--sp-3) 8px;
   border-right: 1px solid var(--c-rule);
   color: var(--c-ink-2);
@@ -405,7 +362,7 @@ kbd {
  * 4. ボタン
  *
  * 面を浮かせない。線で囲み、押したら沈む。
- * 主となる操作だけが朱の面に白抜きで、1 画面に 1 つ。
+ * 主となる操作だけが青の面に白抜きで、1 画面に 1 つ。
  * ---------------------------------------------------------- */
 .btn {
   display: inline-flex;
@@ -435,7 +392,7 @@ kbd {
   cursor: not-allowed;
 }
 
-/* 主となる操作。朱の面に白で抜く */
+/* 主となる操作。青の面に白で抜く */
 .btn-primary,
 .btn-run,
 .btn-accent {
@@ -455,7 +412,7 @@ kbd {
   color: var(--c-void);
 }
 
-/* 二番手の操作。朱だが面は塗らない。塗るのは 1 画面に 1 つだけ */
+/* 二番手の操作。青だが面は塗らない。塗るのは 1 画面に 1 つだけ */
 .btn-mark {
   border-color: var(--c-mark);
   color: var(--c-mark-deep);
@@ -464,14 +421,13 @@ kbd {
 .btn-mark:hover:not(:disabled) { background: var(--c-mark-faint); border-color: var(--c-mark-deep); }
 .btn-mark:disabled { border-color: var(--c-rule); color: var(--c-void); box-shadow: none; }
 
-/* 取り消せない操作。端を丸で閉じる（結線表の open ring） */
+/* 消去とリセット */
 .btn-danger {
-  border-color: var(--c-mark);
-  color: var(--c-mark);
-  border-radius: var(--r-full);
-  padding-inline: 1.1em;
+  border-color: var(--c-rule-major);
+  color: var(--c-bad);
+  padding-inline: .85em;
 }
-.btn-danger:hover:not(:disabled) { background: var(--c-mark-faint); border-color: var(--c-mark-deep); }
+.btn-danger:hover:not(:disabled) { background: var(--c-bad-soft); border-color: var(--c-bad); }
 
 .btn-quiet {
   border-color: transparent;
@@ -605,7 +561,7 @@ kbd {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* 区画の番号。凡例と同じ書体で、朱ではなく墨 */
+/* 区画の番号。凡例と同じ書体で、青ではなく墨 */
 /* 見出しの中の札（「ブロックと同期中」など）は、狭いとき・字が大きいときに縮んで「…」になる */
 .panel-title .chip { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .panel-title .lane {
@@ -692,7 +648,7 @@ kbd {
 .panel-head .tabs { flex-wrap: wrap; max-width: 100%; min-width: 0; }
 
 /* --- タブ：番号つきレーンの見出し ---
-   丸い錠剤ではなく、罫で区切った札。選ばれたものだけ朱に白抜き。 */
+   丸い錠剤ではなく、罫で区切った札。選ばれたものだけ青に白抜き。 */
 .tabs {
   display: flex;
   align-items: stretch;
@@ -718,7 +674,7 @@ kbd {
 }
 .tabs button:last-child { border-right: 0; }
 .tabs button:hover { background: var(--c-paper-2); color: var(--c-ink); }
-/* いま開いているものは、面を朱で塗らずに下の罫で示す（朱の面は主となる操作だけ） */
+/* いま開いているものは、面を青で塗らずに下の罫で示す（青の面は主となる操作だけ） */
 .tabs button[aria-selected='true'] {
   background: var(--c-paper);
   color: var(--c-ink);
@@ -877,7 +833,7 @@ input[type='range'] { accent-color: var(--c-accent); }
   font-variant-numeric: tabular-nums;
 }
 .CodeMirror-cursor { border-left: 2px solid var(--c-mark); }
-/* 選んだ範囲。朱（ステップ実行・まとまり）と見分けがつくよう、コードの数の色（藍）で塗る。
+/* 選んだ範囲。青（ステップ実行・まとまり）と見分けがつくよう、コードの数の色（藍）で塗る。
    字そのもの（.CodeMirror-selectedtext）にも塗るので、字下げの塗りの上でも見える */
 .CodeMirror-selected { background: rgba(31, 78, 121, 0.16) !important; }
 .CodeMirror-focused .CodeMirror-selected { background: rgba(31, 78, 121, 0.26) !important; }
@@ -889,7 +845,7 @@ input[type='range'] { accent-color: var(--c-accent); }
 
 /* 字下げの目安。方眼の罫と同じ細さ */
 .cm-indent-guide { border-left: 1px solid var(--c-code-line); }
-/* 文字列とコメントの外に残っている全角の字。波線と薄い朱で「ここが全角」と示す */
+/* 文字列とコメントの外に残っている全角の字。波線と薄い青で「ここが全角」と示す */
 .cm-fullwidth {
   background: var(--c-mark-faint);
   text-decoration: underline wavy var(--c-mark);
@@ -924,13 +880,13 @@ input[type='range'] { accent-color: var(--c-accent); }
 .cm-s-default .cm-variable,
 .cm-s-default .cm-variable-2 { color: var(--c-code-ink); }
 
-/* ステップ実行。次に実行する行は朱の太い罫と薄い面、いま実行した行は墨の細い罫だけ */
+/* ステップ実行。次に実行する行は青の太い罫と薄い面、いま実行した行は墨の細い罫だけ */
 .CodeMirror-linebackground.step-line {
   /* 透かして、下に引いた字下げの段とまとまりの罫が見えるようにする */
-  background: rgba(192, 57, 43, 0.12);
+  background: rgba(16, 108, 198, 0.12);
   box-shadow: inset 4px 0 0 var(--c-mark);
 }
-/* 行番号にも印。次の行は朱の地に白、いま実行した行は太字に下線 */
+/* 行番号にも印。次の行は青の地に白、いま実行した行は太字に下線 */
 .step-line-gutter .CodeMirror-linenumber { background: var(--c-mark); color: #fff; font-weight: 700; }
 .step-done-gutter .CodeMirror-linenumber { color: var(--c-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .CodeMirror-linebackground.step-done {
@@ -957,7 +913,7 @@ input[type='range'] { accent-color: var(--c-accent); }
 
 /* ------------------------------------------------------------
  * 字下げの段とまとまりの範囲（blockscope.js）
- * 段は墨の濃さを 1 段ごとに変えて塗る。4 文字にそろっていない字下げだけ朱で知らせる
+ * 段は墨の濃さを 1 段ごとに変えて塗る。4 文字にそろっていない字下げだけ青で知らせる
  * ---------------------------------------------------------- */
 .cm-s-default .cm-indent-1 { background: rgba(22, 24, 26, 0.05); }
 .cm-s-default .cm-indent-2 { background: rgba(22, 24, 26, 0.1); }
@@ -968,10 +924,10 @@ input[type='range'] { accent-color: var(--c-accent); }
    ・--scope-x … 見出しの字と中身の字のあいだ（字下げの空白の中）。ここに [ の形の罫を引く
    罫は空白の中に引くので、字には重ならない。字下げの文字数ごとの位置（.cm-scope-cN）は blockscope.js が足す */
 .cm-scope-head {
-  background: linear-gradient(90deg, transparent var(--head-x), rgba(192, 57, 43, 0.1) var(--head-x));
+  background: linear-gradient(90deg, transparent var(--head-x), rgba(16, 108, 198, 0.1) var(--head-x));
 }
 .cm-scope-body {
-  --scope-fill: linear-gradient(90deg, transparent calc(var(--scope-x) + 2px), rgba(192, 57, 43, 0.06) calc(var(--scope-x) + 2px));
+  --scope-fill: linear-gradient(90deg, transparent calc(var(--scope-x) + 2px), rgba(16, 108, 198, 0.06) calc(var(--scope-x) + 2px));
   --scope-bar: linear-gradient(var(--c-mark), var(--c-mark)) no-repeat var(--scope-x) 0 / 2px 100%;
   background: var(--scope-bar), var(--scope-fill);
 }
@@ -1188,14 +1144,14 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
   border-radius: 0;
   background: var(--c-surface);
 }
-/* 変わった値。左は墨の罫、下に朱を 1 本引いて他と見分ける（帯を色で塗らない） */
+/* 変わった値。左は墨の罫、下に青を 1 本引いて他と見分ける（帯を色で塗らない） */
 .var-card.is-changed {
   border-left: 2px solid var(--c-ink);
   background: var(--c-mark-faint);
   box-shadow: inset 0 -2px 0 var(--c-mark);
   animation: var-pulse 0.6s var(--ease) 1;
 }
-/* 値が変わった瞬間に、朱の縁を一度だけ広げて目を引く */
+/* 値が変わった瞬間に、青の縁を一度だけ広げて目を引く */
 @keyframes var-pulse {
   from { box-shadow: inset 0 -2px 0 var(--c-mark), 0 0 0 3px var(--c-mark); }
   to   { box-shadow: inset 0 -2px 0 var(--c-mark), 0 0 0 0 transparent; }
@@ -1219,7 +1175,7 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
   font-weight: 700;
   white-space: nowrap;
 }
-/* 型は名前がそのまま書いてある。色で言い直さない（朱 1 色を守る） */
+/* 型は名前がそのまま書いてある。色で言い直さない（青 1 色を守る） */
 
 .var-value {
   margin-top: 0.3em;
@@ -1413,7 +1369,7 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
 
 /* ------------------------------------------------------------
  * 例のコードの図（つまずき解説 tips-kit.js）
- * エディタと同じ塗り分け（段の濃さ・朱の罫）で描く
+ * エディタと同じ塗り分け（段の濃さ・青の罫）で描く
  * ---------------------------------------------------------- */
 .indent-demo {
   padding: var(--sp-1) 0;
@@ -1441,10 +1397,10 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
    中身は字下げの空白の中（--scope-x）に [ の罫を引く */
 .indent-demo-line code { flex: 1 1 auto; --head-x: 0ch; --scope-x: 1.5ch; }
 .indent-demo-line.is-head > code {
-  background: linear-gradient(90deg, transparent var(--head-x), rgba(192, 57, 43, 0.1) var(--head-x));
+  background: linear-gradient(90deg, transparent var(--head-x), rgba(16, 108, 198, 0.1) var(--head-x));
 }
 .indent-demo-line.is-body > code {
-  --scope-fill: linear-gradient(90deg, transparent calc(var(--scope-x) + 2px), rgba(192, 57, 43, 0.06) calc(var(--scope-x) + 2px));
+  --scope-fill: linear-gradient(90deg, transparent calc(var(--scope-x) + 2px), rgba(16, 108, 198, 0.06) calc(var(--scope-x) + 2px));
   --scope-bar: linear-gradient(var(--c-mark), var(--c-mark)) no-repeat var(--scope-x) 0 / 2px 100%;
   background: var(--scope-bar), var(--scope-fill);
 }
@@ -1460,8 +1416,8 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
     linear-gradient(var(--c-mark), var(--c-mark)) no-repeat var(--scope-x) 100% / 1.5ch 2px,
     var(--scope-bar), var(--scope-fill);
 }
-/* 動かしているときの「いまの行」。ステップ実行の「次の行」と同じ朱の太い罫 */
-.indent-demo-line.is-current { box-shadow: inset 4px 0 0 var(--c-mark); background-color: rgba(192, 57, 43, 0.14); }
+/* 動かしているときの「いまの行」。ステップ実行の「次の行」と同じ青の太い罫 */
+.indent-demo-line.is-current { box-shadow: inset 4px 0 0 var(--c-mark); background-color: rgba(16, 108, 198, 0.14); }
 
 /* ------------------------------------------------------------
  * つまずき解説の部品（tips-kit.js）
@@ -1598,7 +1554,7 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
 .CodeMirror-code > div:hover .cm-drag-handle { opacity: 0.55; }
 .CodeMirror-code > .cm-drag-current .cm-drag-handle { opacity: 1; color: var(--c-mark); }
 .is-line-dragging, .is-line-dragging .cm-drag-handle { cursor: grabbing; }
-/* つかんでいる行と、入れる場所の朱の線 */
+/* つかんでいる行と、入れる場所の青の線 */
 .CodeMirror-linebackground.cm-drag-source { background: rgba(31, 78, 121, 0.08); }
 .cm-drag-source-text .CodeMirror-line { opacity: 0.35; }
 /* つかんだ行の写し。少し浮かせて影を付け、マウスについてくる */
@@ -1647,9 +1603,9 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
 .cm-drop-before::before { top: -1px; }
 .cm-drop-after::after { bottom: -1px; }
 
-/* その行だけ字下げが前後とちがう行（indentcheck.js）。行のはじめに朱の太い罫、行を薄い朱で塗る */
+/* その行だけ字下げが前後とちがう行（indentcheck.js）。行のはじめに青の太い罫、行を薄い青で塗る */
 .cm-indent-outlier {
-  background: linear-gradient(var(--c-mark), var(--c-mark)) no-repeat 0 0 / 4px 100%, rgba(192, 57, 43, 0.12);
+  background: linear-gradient(var(--c-mark), var(--c-mark)) no-repeat 0 0 / 4px 100%, rgba(16, 108, 198, 0.12);
 }
 .indent-chip { border-width: 2px; }
 .indent-chip-note { padding: 0 0.6em; color: var(--c-mark-deep); font-weight: 700; white-space: nowrap; }
@@ -1806,3 +1762,73 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
 
 /* 01 の実行結果の下に出す「気づいたこと」（エラーではないが、思いどおりに動かないかもしれない書き方） */
 .common-notes { flex: 0 0 auto; margin: 0 var(--sp-2) var(--sp-2); max-height: 30%; overflow-y: auto; font-size: var(--text-xs); }
+
+/* 教室用のツールバー。スマートフォンでは教材へのリンクを独立した行にする。 */
+.dit-link {
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 50px;
+  height: 46px;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 5px;
+}
+.dit-link img { display: block; width: 86px; max-width: none; height: 86px; margin-top: 6px; }
+.dit-link:hover { outline: 1px solid #106cc6; }
+
+.topbar { --topbar-min: 64px; column-gap: .45rem; }
+.topbar .brand-name { font: 700 1.38rem/1.2 var(--font-sans); letter-spacing: -.035em; color: var(--c-mark-deep); border: 0; }
+.brand small { display: none; }
+.topbar .brand { order: -1; }
+.topbar .dit-link { order: -2; }
+.topbar .btn { border-radius: 5px; min-height: 34px; }
+.topbar .btn-run:hover:not(:disabled) { background: var(--c-mark-deep); color: var(--c-paper); }
+.topbar .btn-run:disabled { background: var(--c-paper-3); color: var(--c-void); }
+.topbar-tools:empty { display: none; }
+.topbar-end { margin-left: auto; }
+.panel-head { min-height: 40px; }
+.panel-title .lane {
+  display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem;
+  border-radius: 4px; background: var(--c-mark); color: var(--c-ink-on-mark);
+  font: 700 .85rem/1 var(--font-sans); letter-spacing: 0;
+}
+.tool-btn { border-radius: 4px; }
+.console .is-error { color: var(--c-bad); }
+@media (max-width: 1080px) {
+  .topbar { flex-wrap: wrap; padding-top: .3rem; }
+  .topbar-tools { order: 3; width: 100%; padding: .45rem 0; border: 0; border-top: 1px solid var(--c-rule); }
+  .topbar-divider { display: none; }
+}
+@media (max-width: 740px) {
+  .topbar { padding-inline: .7rem; column-gap: 0; }
+  .topbar .brand { padding: 0; }
+  .topbar .sidebar-toggle { margin-left: auto; order: 1; }
+  .topbar-end { order: 2; width: 100%; }
+  .mode-switch { width: 100%; border-left: none; }
+  .mode-switch a { flex: 1 1 0; min-width: 0; padding: .3rem .2rem; align-items: center; }
+  .topbar .btn { min-height: 38px; padding-inline: .48em; }
+  .topbar-tools:has(#save-png) { gap: 5px; }
+  .topbar-tools:has(#save-png) .btn { padding-inline: .4em; }
+  .topbar-tools:has(#save-png) :is(#clear-btn, #save-png, #share-btn) .icon { display: none; }
+  #stage-tabs button { padding-inline: .45em; }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --c-paper: #101b2a; --c-paper-2: #19283c; --c-paper-3: #22354e;
+    --c-ink: #edf5ff; --c-ink-2: #d3e0f1; --c-ink-3: #aec1d7; --c-ink-on-mark: #0d1b30;
+    --c-control-line: #90a4bb; --c-void: #afc2d6; --c-hold: #f7ca71;
+    --c-mark: #87c4ff; --c-mark-deep: #a5d3ff; --c-mark-faint: #234066;
+    --c-rule: #394c65; --c-rule-faint: #2c4059; --c-rule-major: #58708e;
+    --c-code-bg: #101b2a; --c-code-line: #264668; --c-code-ink: #edf5ff;
+    --c-code-keyword: #ffac9e; --c-code-string: #95db9b; --c-code-number: #90ceff;
+    --c-code-comment: #b0bfd6; --c-code-gutter: #c0d1e8;
+    --c-bad: #ffaca7; --c-bad-soft: #54292c;
+  }
+  .blocklyToolboxDiv { background: var(--c-paper-2) !important; }
+  .blocklySvg { background: var(--c-paper-3); }
+  .blocklyMainBackground { fill: var(--c-paper-3); }
+  #flowchart svg { background: #fff; border-radius: 3px; }
+  .step-line-gutter .CodeMirror-linenumber { color: var(--c-ink-on-mark); }
+}

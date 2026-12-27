@@ -159,13 +159,38 @@ def _easycode_timed_input(helper, out):
     return timed_input
 
 
+def _easycode_input_call(node):
+    return (isinstance(node, _ec_ast.Call) and
+            isinstance(node.func, _ec_ast.Name) and node.func.id == 'input')
+
+
+def _easycode_needs_input(code):
+    try:
+        return any(_easycode_input_call(node) for node in _ec_ast.walk(_ec_ast.parse(code)))
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+
+
+class _EasycodeInputs(_ec_ast.NodeTransformer):
+    """入力の呼び出しだけを置き換える。文字列・注釈・属性名と行番号は保つ。"""
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        if _easycode_input_call(node):
+            node.func.id = 'custom_input'
+            return _ec_ast.copy_location(_ec_ast.Await(value=node), node)
+        return node
+
+
 async def _easycode_run(code, element=None, seconds=10.0, use_globals=False,
-                        prelude=None, capture=None):
+                        prelude=None, capture=None, browser_input=False):
     out = _EasycodeOut(element)
     info = None
     orig_out, orig_err = _ec_sys.stdout, _ec_sys.stderr
 
     try:
+        if browser_input and 'input' in code:
+            tree = _ec_ast.parse(code, _EASYCODE_FILE)
+            code = _EasycodeInputs().visit(tree)
         compiled = compile(code, _EASYCODE_FILE, 'exec', flags=_ec_ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
     except SyntaxError as exc:
         return _ec_json.dumps({'output': '', 'error': _easycode_error_info(exc)})
@@ -249,6 +274,7 @@ function ensureRunner(pyodide) {
  * @param {number} [options.seconds] 打ち切りまでの秒数
  * @param {boolean} [options.useGlobals] 定義したものを次の実行にも残す（描画モード用）
  * @param {string} [options.prelude] 先に読みこむ Python（乱数の種の固定など）
+ * @param {boolean} [options.browserInput] input() を画面または台本で受け取る
  * @param {string[]} [options.capture] 実行のあと値を見たい変数の名前
  * @returns {Promise<{output: string, error: object|null, variables: object}>}
  */
@@ -262,7 +288,7 @@ export async function runUserCode(pyodide, code, options = {}) {
   const run = pyodide.globals.get('_easycode_run');
   try {
     const json = await run(code, element, seconds, useGlobals, prelude,
-      capture ? JSON.stringify(capture) : null);
+      capture ? JSON.stringify(capture) : null, Boolean(options.browserInput));
     const result = JSON.parse(json);
     if (!result.variables) result.variables = {};
     return result;
@@ -271,15 +297,17 @@ export async function runUserCode(pyodide, code, options = {}) {
   }
 }
 
-/**
- * input() を、ブラウザの入力欄で受け取れる形に置きかえる
- *
- * 行の数は変えないので、エラーの行番号はずれない。
- * @param {string} code
- * @returns {string}
- */
-export function withBrowserInput(code) {
-  return code.replace(/\binput\(/g, 'await custom_input(');
+/** ステップ実行の事前入力欄は、実行時と同じ構文規則で判定する。 */
+export function needsInput(pyodide, code) {
+  if (!code.includes('input')) return false;
+  if (!pyodide) return /\binput\s*\(/.test(code);
+  ensureRunner(pyodide);
+  const check = pyodide.globals.get('_easycode_needs_input');
+  try {
+    return check(code);
+  } finally {
+    check.destroy();
+  }
 }
 
 /* ============================================================

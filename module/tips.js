@@ -199,7 +199,7 @@ function playground(slot) {
   cm.on('cursorActivity', describe);
   cm.on('change', updateLink);
   reset.addEventListener('click', () => { cm.setValue(PLAYGROUND_CODE); cm.focus(); });
-  cm.setCursor({ line: 4, ch: 8 });
+  cm.setSelection({ line: 4, ch: 8 }, undefined, { scroll: false });
   describe();
   updateLink();
 }

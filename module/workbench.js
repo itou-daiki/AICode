@@ -8,6 +8,8 @@
 //   ・フローチャートは図の内容が変わったときだけ描き直す
 //   ・保存はまとめ書き（連続で呼ばれても一定間隔に1回）
 
+import { toKtph } from './ktph.js';
+import { SKETCH_NAMES } from './humanize.js';
 import { pythonToMermaid } from './flowchart.js';
 import { renderFlowchart as drawFlowchart, fitFlowchart as fitFlowSvg, saveFlowchartPng } from './flowview.js';
 import { pythonToBlocks } from './py2blocks.js';
@@ -20,6 +22,39 @@ import { attachBlockScope } from './blockscope.js';
 import { attachNameFix, registerNames } from './namefix.js';
 import { attachLineDrag } from './linedrag.js';
 import { attachIndentCheck } from './indentcheck.js';
+
+function renderExamNotation(container, code, sketch) {
+  const { text, warnings } = toKtph(code, { sketch });
+  container.innerHTML = '';
+  const box = document.createElement('pre');
+  box.className = 'console';
+  box.style.margin = '0';
+  box.style.width = '100%';
+  box.textContent = text || 'コードを書くと、ここに共通テストの表記で出ます';
+  container.appendChild(box);
+
+  // 絵を描く命令は共通テストの表記に無い。この画面で決めた書き方だと、はっきり伝える。
+  if (sketch && text) {
+    const legend = document.createElement('div');
+    legend.className = 'note';
+    // 表記の中でも、変数の名前は試験と同じく英字のまま残す。使っているものだけ意味を添える
+    const used = [...new Set(text.match(/(?<![\w.])[A-Za-z_]\w*(?![\w(])/g) || [])]
+      .filter(name => Object.hasOwn(SKETCH_NAMES, name) && !/^(PI|TWO_PI|HALF_PI|QUARTER_PI)$/.test(name));
+    const names = used.length ? `${used.map(name => `${name} は${SKETCH_NAMES[name]}`).join('、')}です。` : '';
+    legend.textContent = '「円を描く」「背景色を決める」など絵を描く命令と、「関数」「外の変数」は、'
+      + '共通テストの表記にはないので、この画面で決めた書き方です。'
+      + '乱数(a, b) は a 以上 b 未満の数です。' + names;
+    container.appendChild(legend);
+  }
+
+  if (warnings.length) {
+    const note = document.createElement('div');
+    note.className = 'note is-warn';
+    const lines = [...new Set(warnings.map(w => w.line))].join(', ');
+    note.textContent = `${lines} 行目は、共通テスト用の表記には無い書き方です。`;
+    container.appendChild(note);
+  }
+}
 
 const BLOCKS_TO_CODE_MS = 80;
 const CODE_TO_BLOCKS_MS = 1200;
@@ -113,18 +148,18 @@ export function createWorkbench(options) {
     base: Blockly.Themes.Classic,
     fontStyle: { family: "'BIZ UDPGothic', 'Hiragino Sans', sans-serif", weight: '700', size: 12 },
     componentStyles: {
-      workspaceBackgroundColour: '#FCFCFA',
-      toolboxBackgroundColour: '#F4F5F2',
-      toolboxForegroundColour: '#16181A',
-      flyoutBackgroundColour: '#F4F5F2',
-      flyoutForegroundColour: '#4A4E52',
+      workspaceBackgroundColour: '#FFFFFF',
+      toolboxBackgroundColour: '#F6F9FD',
+      toolboxForegroundColour: '#17202C',
+      flyoutBackgroundColour: '#F6F9FD',
+      flyoutForegroundColour: '#384B61',
       flyoutOpacity: 1,
       scrollbarColour: '#6E7378',
-      insertionMarkerColour: '#C0392B',
+      insertionMarkerColour: '#106CC6',
       insertionMarkerOpacity: 0.5,
-      markerColour: '#C0392B',
-      cursorColour: '#C0392B',
-      selectedGlowColour: '#C0392B',
+      markerColour: '#106CC6',
+      cursorColour: '#106CC6',
+      selectedGlowColour: '#106CC6',
       selectedGlowOpacity: 0.6,
     },
     blockStyles: {
@@ -136,11 +171,12 @@ export function createWorkbench(options) {
       list_blocks:       { colourPrimary: '#8A7391', colourTertiary: '#68566E' },
       variable_blocks:   { colourPrimary: '#B07A4E', colourTertiary: '#8A5D3B' },
       procedure_blocks:  { colourPrimary: '#4E7A8A', colourTertiary: '#3B5D68' },
-      hat_blocks:        { colourPrimary: '#C0392B', colourTertiary: '#9C2C20' },
+      hat_blocks:        { colourPrimary: '#106CC6', colourTertiary: '#0F5FA8' },
     },
   });
 
   const workspace = Blockly.inject(blocklyId, {
+    media: 'https://cdn.jsdelivr.net/npm/blockly@11.2.1/media/',
     toolbox: buildToolbox({ drawing }),
     renderer: 'geras',
     theme: inkTheme,
@@ -330,7 +366,23 @@ export function createWorkbench(options) {
   /** 図が見えていないあいだに、コードが変わったか（見えたときに描く） */
   let flowDirty = false;
 
-  /** 今のコードからフローチャートを描く */
+  // 編集・更新・タブの切替でも、選択中の表記を保つ。
+  const notation = document.getElementById('flow-ktph');
+  let showingExam = false;
+  notation?.setAttribute('aria-pressed', 'false');
+  notation?.addEventListener('click', () => {
+    showingExam = !showingExam;
+    notation.classList.toggle('is-on', showingExam);
+    notation.setAttribute('aria-pressed', String(showingExam));
+    for (const id of ['flow-language', 'flow-fit', 'flow-zoom-in', 'flow-zoom-out', 'flow-save-png']) {
+      const button = document.getElementById(id);
+      if (button) button.disabled = showingExam;
+    }
+    scheduleFlowchart.cancel();
+    renderFlowchart(true);
+  });
+
+  /** 今のコードからフローチャートまたは共通テスト表記を描く */
   async function renderFlowchart(force = false) {
     const container = document.getElementById(flowchartId);
     if (!container) return;
@@ -338,6 +390,13 @@ export function createWorkbench(options) {
     // 区画が見えたときに、下の ResizeObserver から描き直す
     if (!force && !container.getClientRects().length) { flowDirty = true; return; }
     flowDirty = false;
+
+    if (showingExam) {
+      lastDefinition = '';
+      lineByNode = {};
+      renderExamNotation(container, editor.getValue(), drawing);
+      return;
+    }
 
     // 図が同じなら描き直さない（ここが一番重い処理）。
     // 中身の判定だけ先にして、描くのは flowview.js にまかせる。
@@ -349,7 +408,9 @@ export function createWorkbench(options) {
       japanese: flowJapanese,
       fit: flowFit,
       sketch: drawing,
+      isCurrent: () => !showingExam && lastDefinition === preview.definition,
     });
+    if (showingExam || (preview.definition || '') !== lastDefinition) return;
     lineByNode = result.lineByNode || {};
     if (!preview.definition) lastDefinition = '';
   }
