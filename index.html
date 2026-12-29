@@ -120,13 +120,13 @@
     .step-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2); }
     .step-bar input[type='range'] { flex: 1 1 auto; min-width: 60px; }
     #step-label { font: 700 var(--text-base) var(--font-mono); white-space: nowrap; color: var(--c-mark-deep); }
-    .step-guide, #step-inputs label {
+    .step-guide, .step-input-head {
       display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
       gap: var(--sp-1) var(--sp-2); font-size: var(--text-sm); color: var(--c-ink-2);
     }
     .step-guide { padding: var(--sp-1) var(--sp-2); background: var(--c-mark-faint); }
     .step-guide strong, #input-source { color: var(--c-mark-deep); font-weight: 700; }
-    #step-inputs label { margin-bottom: var(--sp-1); }
+    .step-input-head { margin-bottom: var(--sp-1); align-items: center; }
     body.step-mode #step-inputs, body.step-mode #output-clear { display: none; }
     body.step-mode #output-body { overflow-y: auto; }
     body.step-mode #step-panel { display: flex; flex-direction: column; flex-shrink: 1; }
@@ -402,9 +402,11 @@
           <pre id="output" class="console" role="log" aria-live="polite" aria-label="実行結果">「実行」で動かし、「ステップ実行」で1行ずつ確かめられます</pre>
 
           <div id="step-inputs">
-            <label for="step-input-values">
-              ステップ実行の入力（1 行に 1 つ）<span id="input-source"></span>
-            </label>
+            <div class="step-input-head">
+              <label for="step-input-values">ステップ実行の入力（1 行に 1 つ）</label>
+              <span id="input-source"></span>
+              <button id="reuse-inputs" type="button" class="btn btn-sm" style="display:none">前の手入力を使う</button>
+            </div>
             <textarea id="step-input-values" rows="2" placeholder="たろう&#10;12"></textarea>
           </div>
 

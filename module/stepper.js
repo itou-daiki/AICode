@@ -109,8 +109,12 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0, prelude=Non
     state = {'stopped': False, 'start': time.time(), 'missing_input': False}
     # input() に渡した値が、出力のどこに書かれたか（画面で「←キーボードから入力」の印を付けるため）
     input_spans = []
+    # 予想と比べる出力には、入力の問いかけと打った文字を含めない。
+    printed = []
 
     def fake_input(prompt=''):
+        offset = input_spans[-1][1] + 1 if input_spans else 0
+        printed.append(out.getvalue()[offset:])
         out.write(str(prompt))
         try:
             value = next(values)
@@ -185,6 +189,9 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0, prelude=Non
         # 関数の中で止まったときも、入力を求めた行の変数を残す。
         steps[-1]['func'] = steps[-2]['func']
         steps[-1]['vars'] = steps[-2]['vars']
+    elif input_spans:
+        printed.append(out.getvalue()[input_spans[-1][1] + 1:])
+        steps[-1]['printed'] = ''.join(printed)
 
     return json.dumps({'steps': steps, 'error': error, 'truncated': state['stopped'],
                        'missing_input': state['missing_input'], 'input_spans': input_spans})

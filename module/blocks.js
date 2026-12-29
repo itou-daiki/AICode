@@ -50,6 +50,7 @@ let inputReject = null;
 let runCancelled = false;
 /** 今動いている実行（止めたあと、終わるのを待ってから次を始める） */
 let currentRun = null;
+let editRevision = 0;
 /** ステップ実行の状態 */
 const step = { list: [], index: 0, active: false, error: null, truncated: false };
 
@@ -151,6 +152,7 @@ async function runCodeOnce() {
 
   const output = $('output');
   const button = $('run-btn');
+  const revision = editRevision;
   const code = bench.getCode();
 
   if (!code.trim()) {
@@ -173,6 +175,7 @@ async function runCodeOnce() {
   try {
     pyodide.globals.set('custom_input', createCustomInput());
     const result = await runUserCode(pyodide, code, { element: output, browserInput: true });
+    if (revision !== editRevision) return;
     if (runCancelled) {
       output.append('\n（入力を待たずに、実行を止めました）');
     } else if (result.error) {
@@ -185,6 +188,7 @@ async function runCodeOnce() {
       showCommonNotes(noticeCommonMistakes(code));
     }
   } catch (error) {
+    if (revision !== editRevision) return;
     if (runCancelled) {
       output.append('\n（入力を待たずに、実行を止めました）');
     } else {
@@ -192,6 +196,7 @@ async function runCodeOnce() {
       output.append('\nエラー: ' + error);
     }
   } finally {
+    if (revision !== editRevision) output.replaceChildren();
     button.disabled = false;
     $('runtime-input-container').style.display = 'none';
     $('runtime-input-container').classList.remove('is-asking', 'is-flash');
@@ -246,6 +251,8 @@ function applyFix(code, line) {
 const typedInputs = [];
 // 手で用意した値は残し、欄を空にすると通常実行からの転記に戻す。
 let manualStepInputs = false;
+// 書き換え前に用意した値は、そのまま次の記録に使わず、必要なときだけ戻す。
+let previousManualInputs = '';
 
 /**
  * input() を使うコードのときだけ、ステップ実行用の欄を出す。
@@ -256,6 +263,7 @@ function updateStepInputs() {
   const asking = $('runtime-input-container').style.display === 'flex';
   const needed = needsInput(pyodide, bench.getCode()) && !asking;
   $('step-inputs').classList.toggle('is-visible', needed);
+  $('reuse-inputs').style.display = previousManualInputs ? '' : 'none';
   $('input-source').textContent = manualStepInputs ? '手入力'
     : typedInputs.length ? `直前の実行から（${typedInputs.length} 件）` : '';
 }
@@ -359,6 +367,8 @@ function exitStepMode() {
   stepButton.classList.add('btn-mark');
 
   $('step-panel').hidden = true;
+  $('step-slider').value = '0';
+  $('step-label').textContent = '';
   $('step-vars').replaceChildren();
   $('step-caption').replaceChildren();
   markStepLines(bench.editor, {}, { scroll: false });
@@ -395,8 +405,9 @@ function showStep(index) {
 
   const line = info.next;
   const lineText = line ? bench.editor.getLine(line - 1) : '';
-  const { order, history } = variableHistory(step.list, step.index);
-  renderVariables($('step-vars'), current.vars, info.baseVars, namesInLine(lineText), { order, history });
+  const trail = variableHistory(step.list, step.index);
+  if (info.nextKind === 'end') trail.onJump = showStep;
+  renderVariables($('step-vars'), current.vars, info.baseVars, namesInLine(lineText), trail);
   // 今実行した行の後ろに、その行がしたことを書く。次に動く行のまとまりには罫を引く
   annotateStep(bench.editor, info.done, note);
   showBlockAt(bench.editor, line || info.done, { busyLine: info.done });
@@ -441,7 +452,14 @@ function setLayout(next, remember = true) {
  * ========================================================== */
 
 function setupControls() {
+  $('reuse-inputs').addEventListener('click', () => {
+    const box = $('step-input-values');
+    box.value = previousManualInputs;
+    box.dispatchEvent(new Event('input'));
+    box.focus();
+  });
   $('step-input-values').addEventListener('input', event => {
+    previousManualInputs = '';
     manualStepInputs = event.target.value !== '';
     typedInputs.length = 0;
     updateStepInputs();
@@ -466,6 +484,7 @@ function setupControls() {
     exitStepMode();
     $('step-input-values').value = '';
     manualStepInputs = false;
+    previousManualInputs = '';
     typedInputs.length = 0;
     $('runtime-input').value = '';
     showFix(null);
@@ -640,8 +659,13 @@ async function init() {
       bench.loadShared(late);
     });
     bench.editor.on('change', () => {
+      editRevision++;
+      $('output').replaceChildren();
       typedInputs.length = 0;
-      if (!manualStepInputs) $('step-input-values').value = '';
+      const box = $('step-input-values');
+      if (manualStepInputs) previousManualInputs = box.value;
+      manualStepInputs = false;
+      box.value = '';
       updateStepInputs();
     });
     // 入力待ちのままコードを書き換えたら、古いコードの実行は止める（入力欄が出たまま残らないように）

@@ -415,11 +415,12 @@ export function annotateStep(editor, line, text = '') {
  * 変数ごとの、これまでの値の移りかわり（同じ値が続くところは 1 つにまとめる）
  * @param {object[]} steps
  * @param {number} index
- * @returns {{order: string[], history: Object<string, string[]>}} 出てきた順の名前と、値の移りかわり
+ * @returns {{order: string[], history: Object<string, string[]>, lastChange: object}} 出てきた順と値の移りかわり、最後に値が変わった位置
  */
 export function variableHistory(steps, index) {
   const order = [];
   const history = Object.create(null);
+  const lastChange = Object.create(null);
   const func = (steps[index] || {}).func;
   for (let i = 0; i <= index && i < steps.length; i++) {
     // 関数の中と外で同じ名前があっても混ぜない（今いる関数の分だけ数える）
@@ -427,10 +428,18 @@ export function variableHistory(steps, index) {
     for (const [name, info] of Object.entries(steps[i].vars || {})) {
       if (!history[name]) { history[name] = []; order.push(name); }
       const list = history[name];
-      if (list[list.length - 1] !== info.repr) list.push(info.repr);
+      if (list.at(-1) === info.repr) continue;
+      // 値は次の行に着いた時点で変わる。関数をまたぐときは行を推測しない。
+      const previous = steps[i - 1];
+      if (list.length && previous?.event === 'line' && previous.func === func) {
+        lastChange[name] = { line: previous.line, index: i };
+      } else {
+        delete lastChange[name];
+      }
+      list.push(info.repr);
     }
   }
-  return { order, history };
+  return { order, history, lastChange };
 }
 
 /**
@@ -461,11 +470,26 @@ export function renderVariables(container, variables, previousVariables, focusNa
   list.className = 'var-list';
   for (const name of names) {
     const before = previousVariables && previousVariables[name];
-    list.appendChild(renderVariable(name, variables[name], before, {
+    const card = renderVariable(name, variables[name], before, {
       changed: changed.has(name),
       focused: focusNames.has(name),
       history: history[name] || [],
-    }));
+    });
+    const change = options.lastChange?.[name];
+    if (change && options.onJump) {
+      const jump = document.createElement('button');
+      jump.type = 'button';
+      jump.className = 'btn btn-sm';
+      jump.textContent = `${change.line} 行目へ`;
+      jump.title = `${name} が最後に変わった行に戻る`;
+      jump.setAttribute('aria-label', `${name} が最後に変わった ${change.line} 行目へ`);
+      jump.addEventListener('click', () => {
+        options.onJump(change.index);
+        document.getElementById('step-next')?.focus({ preventScroll: true });
+      });
+      card.querySelector('.var-value')?.after(jump);
+    }
+    list.appendChild(card);
   }
   container.replaceChildren(list);
   // 並びは変えず、値が変わった行（なければ次に使う変数）まで欄の中だけを動かす。

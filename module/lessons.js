@@ -24,9 +24,9 @@ import { renderFlowchart, fitFlowchart, highlightFlowLine } from './flowview.js'
 import { explainError, suggestFix } from './pyrun.js';
 import {
   runProgram, runTests, recordLessonTrace, createInteractiveInput, createScriptedInput, inputLines,
-  appendTypedInput,
+  appendTypedInput, traceValue,
 } from './lessons-run.js';
-import { gradeTrace, gradeBlanks, gradeTests, scoreMock, sameOutput, normalizeAnswer } from './grade.js';
+import { gradeTrace, gradeBlanks, gradeTests, scoreMock, sameOutput, sameAnswer, normalizeAnswer } from './grade.js';
 import {
   loadIndex, loadCourse, loadMockSet, findByRef, findBlankKeys, fillBlanks, correctPicks, problemRef, choiceOrder,
 } from './lessons-data.js';
@@ -71,6 +71,8 @@ let current = null;
 let editRevision = 0;
 /** trace 問題で「答え合わせ」を一度でも押したか（押すまで実行できない） */
 let answered = false;
+// 書き換えた「追う」の予想は、元の問題の正誤や成績と分ける。
+let tracePractice = null;
 /** 今の選択・記入 */
 let picks = {};
 /** フローチャートの行 → 図形の対応 */
@@ -203,6 +205,26 @@ function applyTransform(transform) {
 /** 今のコード（Python） */
 function currentCode() {
   return editorPy ? editorPy.getValue() : '';
+}
+
+function editedTrace() {
+  return !mock && current?.type === 'trace' && currentCode() !== originalCode(current);
+}
+
+const PRACTICE_GUIDE = '「予想を決める」のあと、書き換えたコードを実行できます。';
+
+/** 実行した結果だけを比較する。予想を決めた時点ではコードを動かさない。 */
+function comparePrediction(output, variable) {
+  if (!tracePractice?.prediction) return;
+  const actual = traceValue(current.check, output, variable);
+  if (actual === null) {
+    showNote('check-result', 'warn', '予想した変数が見つかりません。変数名を確かめましょう。');
+    return;
+  }
+  const match = sameAnswer(tracePractice.prediction, actual);
+  showNote('check-result', match ? 'ok' : 'warn', match
+    ? '予想どおりです。'
+    : '予想と違いました。どの行で値が変わったか、ステップ実行で確かめましょう。');
 }
 
 /** 表記のビューとフローチャートを、今のコードに合わせる */
@@ -481,18 +503,23 @@ function renderProblem(problem) {
   }
 
   $('problem-text').innerHTML = toSafeHtml(problem.description || '');
+  renderAnswerControls(problem);
+}
+
+function renderAnswerControls(problem) {
+  tracePractice = editedTrace() ? { prediction: '' } : null;
   showNote('check-result', 'ok', '');
 
   renderAnswerArea(problem);
 
   // ヒントと解説（模試の間は出さない）
-  renderHints(problem);
+  renderHints(tracePractice ? {} : problem);
 
   // 解説は答えを言ってしまうので、読む課のほかは、正解したか 2 回間違えたあとに出す
   const explainBox = $('explain-box');
   explainBox.style.display = !mock && problem.explanation && problem.type === 'read' ? '' : 'none';
   explainBox.open = false;
-  $('explain-text').innerHTML = toSafeHtml(problem.explanation || '');
+  $('explain-text').innerHTML = tracePractice ? '' : toSafeHtml(problem.explanation || '');
 
   showAiControls();
   $('explanation').textContent = '';
@@ -501,14 +528,19 @@ function renderProblem(problem) {
   // ボタンの見せ方
   $('check-btn').style.display = problem.type === 'read' || problem.courseId === 'free' ? 'none' : '';
   if (mock) { setIconLabel($('check-btn'), 'next', '記録して次へ'); }
+  else if (tracePractice) { setIconLabel($('check-btn'), 'check', '予想を決める'); }
   else { setIconLabel($('check-btn'), 'check', '答え合わせ'); }
   // 模試では、分からない問題を飛ばせる（間違いとして数える）
   $('skip-btn').style.display = mock && problem.type !== 'read' ? '' : 'none';
   updateRunAvailability();
 
-  $('output').textContent = problem.type === 'trace'
-    ? (mock ? '予想を入力して「記録して次へ」を押してください。' : 'まず予想を答えて「答え合わせ」。そのあと「ステップ実行」で確かめられます。')
-    : '「実行」で動かせます';
+  let guide = '「実行」で動かせます';
+  if (problem.type === 'trace') {
+    guide = 'まず予想を答えて「答え合わせ」。そのあと「ステップ実行」で確かめられます。';
+    if (mock) guide = '予想を入力して「記録して次へ」を押してください。';
+    if (tracePractice) guide = PRACTICE_GUIDE;
+  }
+  $('output').textContent = guide;
   $('runtime-input-container').style.display = 'none';
 }
 
@@ -589,9 +621,15 @@ function renderAnswerArea(problem) {
     const question = document.createElement('p');
     question.className = 'answer-question';
     question.textContent = problem.question || '答えを書きなさい。';
+    if (tracePractice) {
+      const check = problem.check;
+      const target = check?.kind === 'variable' ? `${check.name} の最後の値`
+        : check?.kind === 'lastLine' ? '最後の出力' : '出力';
+      question.textContent = `書き換えたコードの${target}を予想しよう（採点なし）`;
+    }
     area.appendChild(question);
 
-    if (Array.isArray(problem.choices)) {
+    if (!tracePractice && Array.isArray(problem.choices)) {
       const list = document.createElement('div');
       list.className = 'choice-list';
       // 見せる順は混ぜるが、選んだ値はもとの番号のまま（答え合わせは answerIndex と見比べる）
@@ -616,7 +654,14 @@ function renderAnswerArea(problem) {
       const input = document.createElement('input');
       input.type = 'text';
       input.id = 'trace-answer';
-      input.placeholder = '答えを書く';
+      input.placeholder = tracePractice ? '予想を書く' : '答えを書く';
+      if (tracePractice) input.addEventListener('input', () => {
+        tracePractice.prediction = '';
+        answered = false;
+        showNote('check-result', 'ok', '');
+        showAiControls();
+        updateRunAvailability();
+      });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) checkCurrent(); });
       row.appendChild(input);
       area.appendChild(row);
@@ -700,6 +745,7 @@ function updateRunAvailability() {
     button.title = title || button.dataset.hint || '';
   }
   $('check-btn').disabled = running;
+  if ($('trace-answer')) $('trace-answer').readOnly = running;
 }
 
 /**
@@ -756,6 +802,8 @@ async function runCurrent() {
 async function runCurrentOnce() {
   exitStepMode();
   lessonInputs.length = 0;
+  const revision = editRevision;
+  if (tracePractice) showNote('check-result', 'ok', '');
 
   if (current.type === 'blank') {
     const missing = (current.blanks || []).filter(b => picks[b.key] === undefined).map(b => b.key);
@@ -802,6 +850,7 @@ async function runCurrentOnce() {
       capture,
     });
 
+    if (revision !== editRevision) return;
     if (runCancelled) {
       $('output').append('\n（入力を待たずに、実行を止めました）');
       return;
@@ -817,6 +866,7 @@ async function runCurrentOnce() {
     if (capture && result.variables[capture[0]] !== undefined) {
       $('output').append(`\n\n実行のあと ${capture[0]} = ${result.variables[capture[0]]}`);
     }
+    if (!result.error) comparePrediction(result.output, capture ? result.variables[capture[0]] : null);
 
     // 読むだけの課は、動かしたら終わり
     if (problem === current && problem.type === 'read' && !result.error) {
@@ -828,6 +878,7 @@ async function runCurrentOnce() {
       }
     }
   } catch (e) {
+    if (revision !== editRevision) return;
     if (runCancelled) {
       $('output').append('\n（入力を待たずに、実行を止めました）');
     } else {
@@ -835,6 +886,8 @@ async function runCurrentOnce() {
       $('output').append('\nエラー: ' + e.message);
     }
   } finally {
+    // 入力待ちを中止してから、古いコードの finally 節が出力することもある。
+    if (revision !== editRevision) $('output').textContent = tracePractice ? PRACTICE_GUIDE : '';
     running = false;
     $('runtime-input-container').style.display = 'none';
     inputState.waiting = false;
@@ -868,7 +921,7 @@ async function checkCurrent() {
   const ref = problemRef(current);
 
   if (current.type === 'trace') {
-    const choices = Array.isArray(current.choices);
+    const choices = !tracePractice && Array.isArray(current.choices);
     const given = choices
       ? picks.choice
       : ($('trace-answer') ? $('trace-answer').value : '');
@@ -881,6 +934,12 @@ async function checkCurrent() {
     updateRunAvailability();
     if (!mock && !step.active) $('output').textContent = '「ステップ実行」で、どの行で値が変わったか確かめましょう。';
 
+    if (tracePractice) {
+      tracePractice.prediction = given;
+      showNote('check-result', 'ok', '');
+      if (step.active) showStep(step.index);
+      return;
+    }
     const result = gradeTrace(current, given);
     finishAnswer(ref, result.ok,
       result.ok ? '正解です。' :
@@ -907,6 +966,7 @@ async function checkCurrent() {
   }
 
   // code: テストをまとめて走らせる
+  const revision = editRevision;
   if (!pyodide) { toast('Python を準備しています。少し待ってから、もう一度押してください。'); return; }
   running = true;
   updateRunAvailability();
@@ -918,6 +978,7 @@ async function checkCurrent() {
       prelude: current.prelude || null,
       tests: current.tests || [],
     });
+    if (revision !== editRevision) return;
     const summary = gradeTests(results);
 
     if (mock) {
@@ -1061,6 +1122,7 @@ async function startStepMode() {
   if (!code.trim()) return;
 
   $('output').textContent = '実行のようすを記録しています…';
+  if (tracePractice) showNote('check-result', 'ok', '');
   const problem = current;
   running = true;
   updateRunAvailability();
@@ -1164,6 +1226,10 @@ function showStep(index) {
   $('step-next').disabled = step.index === step.list.length - 1;
 
   const info = describeStep(step.list, step.index, { error: step.error, truncated: step.truncated });
+  if (tracePractice?.prediction) {
+    if (info.nextKind === 'end') comparePrediction(state.printed ?? state.output, state.vars[current.check?.name]?.repr);
+    else showNote('check-result', 'ok', '');
+  }
   step.next = info.next;
   const note = explainLine(step.list, step.index, info, n => editorPy.getLine(n - 1));
   const after = step.index === step.list.length - 1 && step.error ? `\n${step.error}` : '';
@@ -1182,8 +1248,9 @@ function showStep(index) {
   drawPairMark(info.next);
 
   const lineText = info.next ? editorPy.getLine(info.next - 1) || '' : '';
-  const { order, history } = variableHistory(step.list, step.index);
-  renderVariables($('step-vars'), state.vars, info.baseVars, namesInLine(lineText), { order, history });
+  const trail = variableHistory(step.list, step.index);
+  if (info.nextKind === 'end') trail.onJump = showStep;
+  renderVariables($('step-vars'), state.vars, info.baseVars, namesInLine(lineText), trail);
   // 今実行した行の後ろに、その行がしたことを書く（表記の方にも同じ注釈）
   $('output').scrollTop = $('output').scrollHeight;
   annotateStep(editorPy, info.done, note);
@@ -1196,6 +1263,9 @@ function exitStepMode() {
   step.active = false;
   step.list = [];
   $('step-panel').style.display = 'none';
+  $('step-slider').value = '0';
+  $('step-label').textContent = '';
+  $('step-vars').replaceChildren();
   markStepLines(editorPy, {}, { scroll: false });
   markStepLines(editorKtph, {}, { scroll: false });
   annotateStep(editorPy, null);
@@ -1531,6 +1601,26 @@ async function init() {
       showFix(null);
       // コードを書き換えたら、記録と合わなくなるのでステップ実行を終える
       if (step.active) exitStepMode();
+      if (current && !loadingProblem) {
+        if (current.type === 'trace' && !mock && $('answer-area').querySelector('input')) {
+          answered = false;
+          picks = {};
+          wrongInRow = 0;
+          // 提出用と練習用の切り替えだけ欄を作り直す。
+          if (!tracePractice || !editedTrace()) renderAnswerControls(current);
+          else {
+            tracePractice.prediction = '';
+            $('trace-answer').value = '';
+            $('output').textContent = PRACTICE_GUIDE;
+            showNote('check-result', 'ok', '');
+            showAiControls();
+            updateRunAvailability();
+          }
+        } else {
+          $('output').replaceChildren();
+          if (current.type === 'code' || current.type === 'read') showNote('check-result', 'ok', '');
+        }
+      }
       // 入力待ちのままコードを書き換えたら、古いコードの実行は止める（入力欄が出たまま残らないように）
       if (inputState.waiting) stopWaitingRun().then(() => toast('コードが変わったので、実行を止めました', 3000));
       syncViews();

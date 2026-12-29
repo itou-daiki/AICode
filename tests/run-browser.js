@@ -344,6 +344,8 @@ print(info)
   equal('ステップ: 入力済みの 0 を残す', missing.steps.at(-1).vars.x.repr, '0');
   const empty = await recordTrace(pyodide, 's = input()\nprint(len(s))', ['']);
   equal('ステップ: 空文字は入力済み', empty.steps.at(-1).output, '\n0\n');
+  const echoed = await recordTrace(pyodide, 'print("先")\na = input("数字？")\nprint(a)\nb = input("次？")\nprint(len(b))', ['0', '']);
+  equal('ステップ: 予想の照合ではプロンプトと入力を除き、表示した値は残す', echoed.steps.at(-1).printed, '先\n0\n0\n');
 
   // 終わらないループでも止まること
   const endless = await recordTrace(pyodide, 'while True:\n    x = 1\n', []);

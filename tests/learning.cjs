@@ -305,3 +305,189 @@ test('通常実行とステップ実行を交互に使っても配列の値と�
   await traceEnd(p);
   assert.deepEqual(await p.locator('.var-item-value').allTextContents(), ['2', '5', '1', '7', '9']);
 });
+
+// 実際の書き直しと同じように、変更する行だけを選び、キーボードから置き換える。
+async function replaceLine(p, number, text) {
+  await editor(p).evaluate((el, line) => {
+    const cm = el.CodeMirror;
+    cm.focus();
+    cm.setSelection({ line, ch: 0 }, { line, ch: cm.getLine(line).length });
+  }, number - 1);
+  await p.keyboard.insertText(text);
+  assert.equal((await read(p)).split('\n')[number - 1], text);
+}
+
+test('一行修正したら前の予想・解説・実行結果を外し、編集後の予想を教材の成績に混ぜない', async t => {
+  const p = await open(t, 'lessons.html#intro#for-trace');
+  const guess = async value => {
+    await p.fill('#trace-answer', value);
+    await p.press('#trace-answer', 'Enter');
+  };
+  const progress = () => p.evaluate(() => {
+    const { solved, tried, first } = JSON.parse(localStorage.getItem('easycode_lessons_progress'));
+    return { solved, tried, first };
+  });
+  await guess('15');
+  await traceEnd(p);
+  const original = await progress();
+  assert.equal(await p.isVisible('#explain-text'), true);
+  await replaceLine(p, 3, '    goukei = i');
+  assert.equal(await p.inputValue('#trace-answer'), '');
+  assert.equal(await p.isVisible('#explain-text'), false);
+  assert.equal(await p.textContent('#check-result'), '');
+  assert.doesNotMatch(await p.textContent('#output'), /15/);
+  assert.equal(await p.isDisabled('#step-btn'), true);
+  assert.equal(await p.textContent('#step-vars'), '');
+  await guess('5');
+  await p.click('#step-btn');
+  assert.match(await p.textContent('#step-label'), /^1 \//);
+  assert.doesNotMatch(await p.textContent('#check-result'), /一致|正解|もう一度/);
+  await p.keyboard.press('End');
+  assert.equal(await p.textContent('#output'), '5\n');
+  assert.match(await p.textContent('#check-result'), /予想どおり/);
+  await replaceLine(p, 3, '    goukei += i');
+  await guess('5');
+  await p.click('#run-btn');
+  await p.waitForSelector('#output:has-text("15")');
+  assert.match(await p.textContent('#check-result'), /予想と違/);
+  assert.deepEqual(await progress(), original);
+  await replaceLine(p, 3, '    goukei = goukei + i');
+  assert.equal(await p.inputValue('#trace-answer'), '');
+  await guess('15');
+  assert.match(await p.textContent('#check-result'), /正解/);
+  assert.equal(await p.isVisible('#explain-text'), true);
+});
+
+test('一行修正した追う問題の下書きを開き直しても、入力の表示を出力に数えない', async t => {
+  const p = await open(t, 'lessons.html#intro#input-trace', 390);
+  await replaceLine(p, 2, 'print(kazu * 4)');
+  await p.reload();
+  await p.waitForSelector('#loader', { state: 'hidden' });
+  assert.match(await read(p), /kazu \* 4/);
+  await p.fill('#trace-answer', '28');
+  await p.tap('#check-btn');
+  await traceEnd(p);
+  assert.match(await p.textContent('#output'), /7\n28\n$/);
+  assert.match(await p.textContent('#check-result'), /予想どおり/);
+  await p.tap('#run-btn');
+  await p.waitForSelector('#output:has-text("28")');
+  assert.match(await p.textContent('#check-result'), /予想どおり/);
+});
+
+test('一行修正の前後で自由制作の入力と履歴を分け、値が変わった行に戻れる', async t => {
+  const p = await open(t);
+  const score = p.locator('.var-card').filter({ hasText: 'score' });
+  const points = async n => {
+    await p.click('#run-btn');
+    await send(p, n);
+    await p.waitForSelector('#step-inputs.is-visible');
+    await traceEnd(p);
+  };
+  await edit(p, 'score = int(input("最初の点は？"))\nfor point in [2, 5, 4]:\n    score = point\nprint(score)');
+  await points('7');
+  assert.match(await score.textContent(), /7 → 2 → 5 → 4/);
+  await replaceLine(p, 3, '    score = score + point');
+  assert.equal(await p.isVisible('#step-panel'), false);
+  assert.equal(await p.inputValue('#step-input-values'), '');
+  assert.doesNotMatch(await p.textContent('#output'), /7|4/);
+  assert.equal(await p.isVisible('dialog[open]'), false);
+  await points('-1');
+  assert.match(await score.textContent(), /-1 → 1 → 6 → 10/);
+  assert.equal(await p.textContent('#output'), '最初の点は？-1\n10\n');
+  const jump = score.getByRole('button', { name: /3 行目/ });
+  await jump.focus();
+  await p.keyboard.press('Enter');
+  assert.match(await p.textContent('#step-caption'), /3 行目.*score が 6 → 10/);
+  assert.equal(await p.textContent('.step-done-gutter .CodeMirror-linenumber'), '3');
+  assert.doesNotMatch(await p.textContent('#output'), /10/);
+  await p.keyboard.press('End');
+  assert.match(await p.textContent('#output'), /10\n$/);
+});
+
+test('入力待ち中の一行修正で前の送信値や中止メッセージが残らない', async t => {
+  const p = await open(t, 'lessons.html');
+  await p.click('#free-coding');
+  await edit(p, 'a = input()\ntry:\n    b = input()\nfinally:\n    print("終了処理")\nprint(a)');
+  await p.click('#run-btn');
+  await send(p, '前回');
+  await p.fill('#runtime-input', '未送信');
+  await replaceLine(p, 6, 'print(a + b)');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.equal(await p.inputValue('#runtime-input'), '');
+  assert.doesNotMatch(await p.textContent('#output'), /前回|未送信|止めました|終了処理/);
+  await traceEnd(p);
+  assert.match(await p.textContent('#step-caption'), /1 つ目の入力/);
+  await p.click('#run-btn');
+  await send(p, '青');
+  await send(p, '空');
+  await p.waitForSelector('#output:has-text("青空")');
+  assert.equal(await p.isVisible('dialog[open]'), false);
+});
+
+test('手入力は同じコードで保ち、一行修正後の新しい入力には混ぜない', async t => {
+  const p = await open(t);
+  await edit(p, 's = int(input())\nfor n in [4, -3, 2]:\n    s = n\nprint(s)');
+  await p.fill('#step-input-values', '99');
+  await traceEnd(p);
+  await replaceLine(p, 3, '    s += n');
+  assert.equal(await p.inputValue('#step-input-values'), '');
+  assert.equal(await p.isVisible('#reuse-inputs'), true);
+  await p.click('#run-btn');
+  await send(p, '10');
+  await p.waitForSelector('#step-inputs.is-visible');
+  assert.equal(await p.textContent('#output'), '10\n13\n');
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), '10\n13\n');
+  assert.match(await p.textContent('#step-vars'), /10 → 14 → 11 → 13/);
+  await p.click('#step-exit');
+  await p.click('#reuse-inputs');
+  assert.equal(await p.inputValue('#step-input-values'), '99');
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), '99\n102\n');
+  await p.click('#step-exit');
+  await p.click('#clear-btn');
+  await p.click('dialog [data-role=ok]');
+  await edit(p, 'print(input())');
+  assert.equal(await p.isVisible('#reuse-inputs'), false);
+});
+
+test('一行修正で同じ入力の上書きと累積を見比べ、タッチで変わった行に戻る', async t => {
+  const p = await open(t, '', 390);
+  await edit(p, 's = 10\nfor n in [4, -3, 2]:\n    s = n\nprint(s)');
+  const score = p.locator('.var-card').filter({ hasText: /^s/ });
+  const last = async () => {
+    await p.tap('#step-btn');
+    await p.waitForSelector('#step-next');
+    await p.keyboard.press('End');
+  };
+  await last();
+  assert.equal(await p.textContent('#output'), '2\n');
+  assert.match(await score.textContent(), /10 → 4 → -3 → 2/);
+  await score.getByRole('button', { name: /3 行目/ }).tap();
+  assert.match(await p.textContent('#step-caption'), /3 行目.*s が -3 → 2/);
+  await replaceLine(p, 3, '    s = s + n');
+  await last();
+  assert.equal(await p.textContent('#output'), '13\n');
+  assert.match(await score.textContent(), /10 → 14 → 11 → 13/);
+  await score.getByRole('button', { name: /3 行目/ }).tap();
+  assert.match(await p.textContent('#step-caption'), /3 行目.*s が 11 → 13/);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+});
+
+test('選択肢を含む問題の一行修正は最後の出力を使い、元に戻すと未選択になる', async t => {
+  const p = await open(t, 'lessons.html#kyotsu#reset-position');
+  await p.locator('input[name=trace-choice]').first().check();
+  await p.click('#check-btn');
+  await p.click('[data-stage="python"][role=tab]');
+  await replaceLine(p, 5, '        goukei = Ten[i][j]');
+  await p.fill('#trace-answer', '6');
+  await p.click('#check-btn');
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), '2\n4\n6\n');
+  assert.match(await p.textContent('#check-result'), /予想どおり/);
+  await p.click('#code-restore');
+  await p.click('dialog [data-role=ok]');
+  await p.waitForSelector('input[name=trace-choice]');
+  assert.equal(await p.locator('input[name=trace-choice]:checked').count(), 0);
+  assert.equal(await p.isDisabled('#step-btn'), true);
+});

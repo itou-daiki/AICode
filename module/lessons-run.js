@@ -156,13 +156,12 @@ export async function traceGroundTruth(pyodide, problem) {
 
   if (run.error) return { value: '', output: run.output, error: run.error };
 
-  let value = run.output;
-  if (check.kind === 'lastLine') {
-    const lines = run.output.replace(/\n+$/, '').split('\n');
-    value = lines[lines.length - 1] || '';
-  } else if (check.kind === 'variable') {
-    value = run.variables[check.name] ?? '';
-  }
+  return { value: traceValue(check, run.output, run.variables[check.name]) ?? '', output: run.output, error: null };
+}
 
-  return { value: String(value).trim(), output: run.output, error: null };
+/** 教材の照合と、書き換えたプログラムの予想で同じ対象を比べる。 */
+export function traceValue(check, output, variable) {
+  if (check?.kind === 'variable') return variable == null ? null : String(variable).trim();
+  if (check?.kind === 'lastLine') return output.replace(/\n+$/, '').split('\n').at(-1).trim();
+  return output.trim();
 }
