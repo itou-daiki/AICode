@@ -181,10 +181,11 @@ export function fitFlowchart(container, options = {}) {
   const availableHeight = host.clientHeight - padY;
   if (availableWidth <= 0 || availableHeight <= 0) return 0;
 
-  // 大きくはしない。小さくするのにも下限を置く（読めなくなるくらいなら、
-  // 読める大きさを保って縦スクロールで見てもらう）。横は必ず収める。
+  // ステップ中は図全体よりも、いまの判断や処理の文字を優先する。
+  // 幅を超える図は、該当するラベルまで枠の中を縦横にスクロールする。
   let scale = Math.min(availableWidth / box.width, availableHeight / box.height, 1);
-  if (scale < minScale) scale = Math.min(minScale, availableWidth / box.width);
+  if (document.body.classList.contains('step-mode')) scale = 1;
+  else if (scale < minScale) scale = Math.min(minScale, availableWidth / box.width);
 
   svg.style.width = `${Math.round(box.width * scale)}px`;
   svg.style.height = `${Math.round(box.height * scale)}px`;
@@ -230,10 +231,13 @@ export function highlightFlowLine(container, lineByNode, line) {
   const active = container.querySelector('.step-active');
   const scroller = container.parentElement;
   if (active && scroller) {
-    const node = active.getBoundingClientRect();
+    const node = (active.querySelector('.label') || active).getBoundingClientRect();
     const box = scroller.getBoundingClientRect();
-    if (node.top < box.top || node.bottom > box.bottom) {
+    if (node.top < box.top + 16 || node.bottom > box.bottom - 16) {
       scroller.scrollTop += node.top - box.top - (box.height - node.height) / 2;
+    }
+    if (node.left < box.left + 12 || node.right > box.right - 12) {
+      scroller.scrollLeft += node.left - box.left - Math.max(12, (box.width - node.width) / 2);
     }
   }
 }

@@ -171,12 +171,52 @@ def _easycode_needs_input(code):
         return False
 
 
+class _EasycodeCallers(_ec_ast.NodeVisitor):
+    """入力を待つ関数から、その関数を名前で直接呼ぶ側へたどる。"""
+    def __init__(self):
+        self.owner = None
+        self.callers = {}
+
+    def visit_FunctionDef(self, node):
+        outer = self.owner
+        self.owner = node.name
+        for statement in node.body:
+            self.visit(statement)
+        self.owner = outer
+
+    def visit_Call(self, node):
+        if self.owner and isinstance(node.func, _ec_ast.Name):
+            self.callers.setdefault(node.func.id, set()).add(self.owner)
+        self.generic_visit(node)
+
+    def waiting(self, tree):
+        self.visit(tree)
+        found = {'input'}
+        pending = ['input']
+        while pending:
+            for name in self.callers.get(pending.pop(), ()):
+                if name not in found:
+                    found.add(name)
+                    pending.append(name)
+        return found
+
+
 class _EasycodeInputs(_ec_ast.NodeTransformer):
-    """入力の呼び出しだけを置き換える。文字列・注釈・属性名と行番号は保つ。"""
+    """実行用の構文木だけを変更し、元のコードと行番号は保つ。"""
+    def __init__(self, tree):
+        self.waiting = _EasycodeCallers().waiting(tree)
+
+    def visit_FunctionDef(self, node):
+        self.generic_visit(node)
+        if node.name in self.waiting and node.name != 'input':
+            return _ec_ast.AsyncFunctionDef(**vars(node))
+        return node
+
     def visit_Call(self, node):
         self.generic_visit(node)
-        if _easycode_input_call(node):
-            node.func.id = 'custom_input'
+        if isinstance(node.func, _ec_ast.Name) and node.func.id in self.waiting:
+            if _easycode_input_call(node):
+                node.func.id = 'custom_input'
             return _ec_ast.copy_location(_ec_ast.Await(value=node), node)
         return node
 
@@ -190,7 +230,7 @@ async def _easycode_run(code, element=None, seconds=10.0, use_globals=False,
     try:
         if browser_input and 'input' in code:
             tree = _ec_ast.parse(code, _EASYCODE_FILE)
-            code = _EasycodeInputs().visit(tree)
+            code = _EasycodeInputs(tree).visit(tree)
         compiled = compile(code, _EASYCODE_FILE, 'exec', flags=_ec_ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
     except SyntaxError as exc:
         return _ec_json.dumps({'output': '', 'error': _easycode_error_info(exc)})
@@ -508,7 +548,7 @@ const HINTS = {
     '違う種類のもの同士を使おうとしています。文字列と数値は + でつなげないので、str() や int() で種類を揃えます。',
   ZeroDivisionError: '0 で割ることはできません。割る数が 0 になっていないか確かめてください。',
   IndexError:
-    'リストの範囲の外を見ています。番号は 0 から始まり、最後は len(リスト) - 1 です。',
+    '範囲の外を見ています。何番目の要素を取り出そうとしたか、使った番号と要素の数を比べてみましょう。',
   KeyError: '辞書に「{name}」というキーがありません。キーの名前を確かめてください。',
   ValueError:
     '中身が合っていません。int("あ") のように、数字でない文字を数値にしようとしていませんか？',

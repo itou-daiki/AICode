@@ -889,6 +889,8 @@ input[type='range'] { accent-color: var(--c-accent); }
 /* 行番号にも印。次の行は青の地に白、いま実行した行は太字に下線 */
 .step-line-gutter .CodeMirror-linenumber { background: var(--c-mark); color: #fff; font-weight: 700; }
 .step-done-gutter .CodeMirror-linenumber { color: var(--c-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.CodeMirror-linebackground.step-fault { background: #fff2e8; border-bottom: 2px solid #9b391d; }
+.step-fault-gutter .CodeMirror-linenumber { background: #9b391d; color: white; font-weight: 700; }
 .CodeMirror-linebackground.step-done {
   box-shadow: inset 2px 0 0 var(--c-ink-3);
   background: repeating-linear-gradient(90deg, transparent 0 6px, var(--c-paper-2) 6px 7px);
@@ -1036,6 +1038,8 @@ input[type='range'] { accent-color: var(--c-accent); }
 .blocklyFlyoutBackground { fill: var(--c-surface-3); fill-opacity: 0.97; }
 
 /* ステップ実行で「今動いているブロック」を光らせる */
+body.step-mode #flowchart { justify-content: safe center; }
+body.step-mode #flowchart svg { flex-shrink: 0; }
 .blocklyBlockCanvas .step-block > .blocklyPath {
   stroke: var(--c-mark) !important;
   stroke-width: 4px !important;
@@ -1134,7 +1138,7 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
   color: var(--c-ink-2);
 }
 .step-caption-row.is-next .step-caption-mark { border-color: var(--c-mark); color: var(--c-mark-deep); }
-.step-caption-row.is-error .step-caption-mark { border-color: var(--c-mark); background: var(--c-mark); color: #fff; }
+.step-caption-row.is-error .step-caption-mark { border-color: #9b391d; background: #9b391d; color: #fff; }
 .step-caption-text { min-width: 0; overflow-wrap: anywhere; color: var(--c-ink); }
 .step-caption-text code { font-family: var(--font-mono); font-size: 0.95em; padding: 0 0.25em; background: var(--c-paper-2); }
 .step-caption-row.is-next .step-caption-text code { background: var(--c-mark-faint); }

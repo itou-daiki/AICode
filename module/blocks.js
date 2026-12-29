@@ -7,7 +7,7 @@ import { createWorkbench } from './workbench.js';
 import { recordTrace, namesInLine } from './stepper.js';
 import {
   describeStep, renderStepCaption, renderStepOutput, markStepLines, renderVariables,
-  explainLine, annotateStep, variableHistory,
+  explainLine, annotateStep, variableHistory, showRunError, traceErrorText,
 } from './stepview.js';
 import { showBlockAt } from './blockscope.js';
 import {
@@ -18,7 +18,7 @@ import {
 import { appendTypedInput, inputLines } from './lessons-run.js';
 import { addHalfWidthControl } from './halfwidth.js';
 import { addTipsLinks } from './tipslinks.js';
-import { runUserCode, needsInput, explainError, suggestFix } from './pyrun.js';
+import { runUserCode, needsInput, suggestFix } from './pyrun.js';
 import { noticeCommonMistakes } from './pyfix.js';
 import { setIconLabel } from './icons.js';
 import { attachSymbolBar } from './symbolbar.js';
@@ -148,6 +148,7 @@ async function runCode() {
 async function runCodeOnce() {
   dismissHint();
   exitStepMode();
+  markStepLines(bench.editor, {}, { scroll: false });
   if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'nearest' });
 
   const output = $('output');
@@ -179,8 +180,7 @@ async function runCodeOnce() {
     if (runCancelled) {
       output.append('\n（入力を待たずに、実行を止めました）');
     } else if (result.error) {
-      if (output.textContent) output.append('\n');
-      output.append(explainError(result.error, code));
+      showRunError(bench.editor, output, result.error, code);
       if (bench.getCode() === code) showFix(suggestFix(code, result.error), applyFix, result.error);
     } else {
       if (!output.textContent) output.textContent = '(出力なし)';
@@ -284,17 +284,7 @@ async function startStepMode() {
   // 実行で送った空文字も 1 回の入力。欄の文字列からは復元できない。
   const inputs = manualStepInputs ? inputLines($('step-input-values').value) : typedInputs;
 
-  // ステップ実行は「先に最後まで走らせて記録する」しくみなので、
-  // 途中で入力を聞くことができない。input() の値はこの欄に先に書いてもらう。
-  // 何も用意されていなければ、先に入力欄を案内する。
-  if (needsInput(pyodide, code) && inputs.length === 0) {
-    updateStepInputs();
-    const box = $('step-input-values');
-    box.focus();
-    toast('input() が使われています。使う値を先にこの欄へ書いてから、もう一度「ステップ実行」を押してください。');
-    return;
-  }
-
+  // 分岐や 0 回の繰り返しでは input() に届かない。入力不足は記録した行で判定する。
   button.disabled = true;
   output.textContent = '実行のようすを記録しています…';
   // ブロックの行番号タグを今のコードに合わせ直す（3つを同時に光らせるため）
@@ -303,7 +293,9 @@ async function startStepMode() {
   try {
     const trace = await recordTrace(pyodide, code, inputs);
     if (!trace.steps.length) {
-      output.textContent = trace.error || '記録できる処理がありませんでした。';
+      output.textContent = '';
+      if (trace.syntax) showRunError(bench.editor, output, trace.syntax, code);
+      else output.textContent = trace.error || '記録できる処理がありませんでした。';
       return;
     }
 
@@ -339,7 +331,7 @@ async function startStepMode() {
     // ← → で進めるように、キーを受け取れるボタンへフォーカスを移す。
     // （エディタにフォーカスが残っていると、矢印キーはカーソル移動になってしまう）
     $('step-next').focus({ preventScroll: true });
-    $('trace-source').textContent = needsInput(pyodide, code)
+    $('trace-source').textContent = step.inputSpans.length
       ? (manualStepInputs ? '手入力した値で実行' : '直前の入力で実行') : 'ステップ実行';
     if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'end' });
   } catch (error) {
@@ -395,7 +387,7 @@ function showStep(index) {
   const info = describeStep(step.list, step.index, { error: step.error, truncated: step.truncated });
   let after = '';
   if (isLast) {
-    if (step.error) after += `\nエラー: ${step.error}`;
+    if (step.error) after += `\n${traceErrorText(step.error)}`;
     if (step.truncated) after += '\n（記録できる回数の上限に達したため、記録を途中で止めました）';
   }
   renderStepOutput($('output'), current.output || '', info.newOutput, { after, inputSpans: step.inputSpans });
@@ -404,7 +396,7 @@ function showStep(index) {
   renderStepCaption($('step-caption'), info, n => getLine(n) || '', note);
 
   const line = info.next;
-  const lineText = line ? bench.editor.getLine(line - 1) : '';
+  const lineText = info.focusLine ? getLine(info.focusLine) : '';
   const trail = variableHistory(step.list, step.index);
   if (info.nextKind === 'end') trail.onJump = showStep;
   renderVariables($('step-vars'), current.vars, info.baseVars, namesInLine(lineText), trail);
@@ -414,9 +406,9 @@ function showStep(index) {
 
   // コードには「今実行した行」と「次に実行する行」を、フローチャートとブロックには次の行を光らせる。
   // 関数を呼び出したところでは、呼び出した行はまだ終わっていないので「実行した行」の印はつけない
-  markStepLines(bench.editor, { done: info.doneKind === 'call' ? null : info.done, next: line });
-  bench.highlightFlowLine(line);
-  bench.highlightBlockLine(line);
+  markStepLines(bench.editor, { done: info.doneKind === 'call' ? null : info.done, next: line, fault: info.faultVars && info.done });
+  bench.highlightFlowLine(info.focusLine);
+  bench.highlightBlockLine(info.focusLine);
   $('output').scrollTop = $('output').scrollHeight;
 }
 
@@ -660,6 +652,7 @@ async function init() {
     });
     bench.editor.on('change', () => {
       editRevision++;
+      markStepLines(bench.editor, {}, { scroll: false });
       $('output').replaceChildren();
       typedInputs.length = 0;
       const box = $('step-input-values');

@@ -21,7 +21,7 @@ import { addTipsLinks } from './tipslinks.js';
 import { toKtph, toKtphFragment } from './ktph.js';
 import { defineKtphMode } from './ktph-mode.js';
 import { renderFlowchart, fitFlowchart, highlightFlowLine } from './flowview.js';
-import { explainError, suggestFix } from './pyrun.js';
+import { suggestFix } from './pyrun.js';
 import {
   runProgram, runTests, recordLessonTrace, createInteractiveInput, createScriptedInput, inputLines,
   appendTypedInput, traceValue,
@@ -37,7 +37,7 @@ import {
 import { namesInLine } from './stepper.js';
 import {
   describeStep, renderStepCaption, renderStepOutput, markStepLines, renderVariables,
-  explainLine, annotateStep, variableHistory,
+  explainLine, annotateStep, variableHistory, showRunError, traceErrorText,
 } from './stepview.js';
 import { attachBlockScope, showBlockAt } from './blockscope.js';
 import { attachNameFix } from './namefix.js';
@@ -245,7 +245,9 @@ const syncViews = debounce(() => {
   }
 
   if (tabs && tabs.current() === 'flow') {
-    renderFlowchart($('flowchart'), code).then((result) => {
+    const isCurrent = () => tabs.current() === 'flow' && currentCode() === code;
+    renderFlowchart($('flowchart'), code, { isCurrent }).then((result) => {
+      if (!isCurrent()) return;
       flowLines = result.lineByNode;
       if (step.active && tabs.current() === 'flow') highlightFlowLine($('flowchart'), flowLines, step.next);
     });
@@ -801,6 +803,7 @@ async function runCurrent() {
 
 async function runCurrentOnce() {
   exitStepMode();
+  markStepLines(editorPy, {}, { scroll: false });
   lessonInputs.length = 0;
   const revision = editRevision;
   if (tracePractice) showNote('check-result', 'ok', '');
@@ -825,6 +828,7 @@ async function runCurrentOnce() {
   runCancelled = false;
   updateRunAvailability();
   $('output').textContent = '';
+  if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'nearest' });
   showFix(null);
 
   try {
@@ -856,8 +860,7 @@ async function runCurrentOnce() {
       return;
     }
     if (result.error) {
-      if ($('output').textContent) $('output').append('\n');
-      $('output').append(explainError(result.error, code));
+      showRunError(editorPy, $('output'), result.error, code);
       if (problem === current && currentCode() === code) showFix(suggestFix(code, result.error), applyFix, result.error);
     } else if (!$('output').textContent) {
       $('output').textContent = '(出力なし)';
@@ -1131,7 +1134,9 @@ async function startStepMode() {
     // 記録の間に問題が替わったら、古い記録は見せない
     if (problem !== current) return;
     if (!trace.steps.length) {
-      $('output').textContent = trace.error || '記録できる処理がありませんでした。';
+      $('output').textContent = '';
+      if (trace.syntax) showRunError(editorPy, $('output'), trace.syntax, code);
+      else $('output').textContent = trace.error || '記録できる処理がありませんでした。';
       return;
     }
     step.list = trace.steps;
@@ -1230,9 +1235,11 @@ function showStep(index) {
     if (info.nextKind === 'end') comparePrediction(state.printed ?? state.output, state.vars[current.check?.name]?.repr);
     else showNote('check-result', 'ok', '');
   }
-  step.next = info.next;
+  step.next = info.focusLine;
+  const lineText = info.focusLine ? editorPy.getLine(info.focusLine - 1) || '' : '';
+  info.pythonLine = lineText;
   const note = explainLine(step.list, step.index, info, n => editorPy.getLine(n - 1));
-  const after = step.index === step.list.length - 1 && step.error ? `\n${step.error}` : '';
+  const after = step.index === step.list.length - 1 && step.error ? `\n${traceErrorText(step.error)}` : '';
   renderStepOutput($('output'), state.output || '', info.newOutput, { after, inputSpans: step.inputSpans });
   // 文に引くコードは、今見ている方（共通テスト表記か Python か）にそろえる
   const showingKtph = tabs.current() === 'ktph' && editorKtph;
@@ -1242,12 +1249,11 @@ function showStep(index) {
 
   // コードと表記の両方に、同じ 2 つの行の印をつける（表記の行は Python と 1 対 1）
   const doneLine = info.doneKind === 'call' ? null : info.done;
-  markStepLines(editorPy, { done: doneLine, next: info.next });
-  markStepLines(editorKtph, { done: doneLine, next: info.next });
-  if (tabs.current() === 'flow') highlightFlowLine($('flowchart'), flowLines, info.next);
-  drawPairMark(info.next);
-
-  const lineText = info.next ? editorPy.getLine(info.next - 1) || '' : '';
+  const marks = { done: doneLine, next: info.next, fault: info.faultVars && info.done };
+  markStepLines(editorPy, marks);
+  markStepLines(editorKtph, marks);
+  if (tabs.current() === 'flow') highlightFlowLine($('flowchart'), flowLines, info.focusLine);
+  drawPairMark(info.focusLine);
   const trail = variableHistory(step.list, step.index);
   if (info.nextKind === 'end') trail.onJump = showStep;
   renderVariables($('step-vars'), state.vars, info.baseVars, namesInLine(lineText), trail);
@@ -1459,6 +1465,7 @@ function setupRuntimeInput() {
     updateRunAvailability();
   };
   $('runtime-input-submit').addEventListener('click', send);
+  $('runtime-stop').addEventListener('click', stopWaitingRun);
   $('runtime-input').addEventListener('keypress', (e) => { if (e.key === 'Enter' && !e.isComposing) send(); });
 }
 
@@ -1560,6 +1567,7 @@ async function enterFreeCoding() {
   if (busyNotice()) return;
   // 模試の途中なら、黙って抜けない
   if (!(await quitMock())) return;
+  exitStepMode();
   current = {
     id: 'free', courseId: 'free', type: 'code', title: '自由に書く',
     description: '好きなプログラムを書いて動かせます。答え合わせはありません。',
@@ -1573,8 +1581,7 @@ async function enterFreeCoding() {
   editorPy.clearHistory();
   tabs.select('python');
   renderProblem(current);
-  // URL に前の問題が残っていると、読み直したときに戻ってしまう
-  history.replaceState(null, '', location.pathname + location.search);
+  history.replaceState(null, '', '#free');
   syncViews();
 }
 
@@ -1597,6 +1604,7 @@ async function init() {
 
     editorPy.on('change', () => {
       editRevision++;
+      markStepLines(editorPy, {}, { scroll: false });
       lessonInputs.length = 0;
       showFix(null);
       // コードを書き換えたら、記録と合わなくなるのでステップ実行を終える
@@ -1791,9 +1799,10 @@ async function init() {
     const fromHash = location.hash.slice(1);
     const first = allRefs()[0];
     const resume = !problemByRef(fromHash) && problemByRef(lastOpened()) ? lastOpened() : null;
-    openProblem(problemByRef(fromHash) ? fromHash : (resume || first));
+    if (fromHash === 'free') await enterFreeCoding();
+    else openProblem(problemByRef(fromHash) ? fromHash : (resume || first));
     // 前の時間のつづきから始めたことを伝える（どこから再開したか迷わないように）
-    if (resume && resume !== first) {
+    if (fromHash !== 'free' && resume && resume !== first) {
       toast(`前回のつづき「${problemByRef(resume).title || ''}」から始めます`, 3600);
     }
 
@@ -1801,6 +1810,7 @@ async function init() {
     // ブラウザの「戻る」で URL だけ変わったときに、その問題へ移る
     window.addEventListener('hashchange', () => {
       const ref = location.hash.slice(1);
+      if (ref === 'free' && !mock) { enterFreeCoding(); return; }
       if (!ref || mock) return;
       if (current && problemRef(current) === ref) return;
       if (!problemByRef(ref)) return;

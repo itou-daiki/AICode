@@ -368,7 +368,9 @@
       #panel-output { flex: 0 0 auto; }
       /* ステップ中は、今の行と変数・出力を一緒に読める高さにする。 */
       body.step-mode:not(.has-max) #program-body { height: clamp(160px, 26dvh, 320px); }
-      body.step-mode:not(.has-max) #panel-output { height: max(390px, 46dvh); }
+      body.step-mode:not(.has-max) #panel-output { height: max(438px, 51dvh); }
+      body.step-mode #step-vars { max-height: 13dvh; }
+      body.step-mode .step-note { display: none; }
       body.step-mode #code-symbols { display: none; }
     }
     @media (max-width: 600px) {
@@ -575,6 +577,7 @@
             <label for="runtime-input" id="runtime-input-label">値を入力</label>
             <input type="text" id="runtime-input" placeholder="入力してください">
             <button id="runtime-input-submit" class="btn btn-mark btn-sm">送信</button>
+            <button id="runtime-stop" class="btn btn-quiet btn-sm">中止</button>
           </div>
         </div>
       </div>

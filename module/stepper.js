@@ -109,6 +109,9 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0, prelude=Non
     state = {'stopped': False, 'start': time.time(), 'missing_input': False}
     # input() に渡した値が、出力のどこに書かれたか（画面で「←キーボードから入力」の印を付けるため）
     input_spans = []
+    # 例外が呼び出し元に伝わる前の状態。finally で値が変わっても巻き戻せる。
+    faults = {}
+    fault = None
     # 予想と比べる出力には、入力の問いかけと打った文字を含めない。
     printed = []
 
@@ -137,6 +140,10 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0, prelude=Non
         # ここで止めないと「while True:」のようなコードで画面が固まってしまう。
         if state['stopped'] or state['missing_input']:
             raise _EasycodeStop()
+        if event == 'exception':
+            tb = arg[2]
+            faults[id(tb)] = {'line': frame.f_lineno, 'func': frame.f_code.co_name,
+                              'vars': _easycode_scope(frame)}
         if event in ('line', 'return'):
             if len(steps) >= max_steps or (time.time() - state['start']) > max_seconds:
                 state['stopped'] = True
@@ -158,6 +165,7 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0, prelude=Non
         return json.dumps({
             'steps': [],
             'error': '文法エラー: {} ({} 行目)'.format(e.msg, e.lineno),
+            'syntax': {'type': type(e).__name__, 'line': e.lineno, 'message': e.msg},
             'truncated': False,
         })
 
@@ -172,6 +180,16 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0, prelude=Non
         pass
     except Exception as e:
         error = '{}: {}'.format(type(e).__name__, e)
+        tb = e.__traceback__
+        while tb:
+            if tb.tb_frame.f_code.co_filename == _EASYCODE_TRACE_FILE:
+                fault = faults.get(id(tb)) or {
+                    'line': tb.tb_lineno, 'func': tb.tb_frame.f_code.co_name,
+                    'vars': _easycode_scope(tb.tb_frame)}
+            tb = tb.tb_next
+        # 例外の伝播でも return が来る。正常に戻ったような停止点は作らない。
+        while steps and steps[-1]['event'] == 'return':
+            steps.pop()
     finally:
         sys.settrace(None)
         sys.stdout = stdout
@@ -185,6 +203,8 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0, prelude=Non
         'output': out.getvalue(),
     })
 
+    if fault:
+        steps[-1].update(fault)
     if state['missing_input'] and len(steps) > 1:
         # 関数の中で止まったときも、入力を求めた行の変数を残す。
         steps[-1]['func'] = steps[-2]['func']

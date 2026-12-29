@@ -7,7 +7,8 @@
 //   ・次に実行する行 … 朱の罫と薄い面
 // さらに「3 行目を実行しました。s が 80 → 92」と、何が起きたかを 1 行の文で添える。
 
-import { changedVariables, changedItems } from './stepper.js';
+import { changedVariables, changedItems, namesInLine } from './stepper.js';
+import { explainError } from './pyrun.js';
 
 /**
  * 1 つのステップで起きたことをまとめる
@@ -26,11 +27,8 @@ export function describeStep(steps, index, { error = null, truncated = false } =
   const current = steps[index] || {};
   const previous = index > 0 ? steps[index - 1] : null;
   const isEnd = current.event === 'end';
-
-  // エラーで止まったときは、最後の 'line' の記録のあとは「止まったところ」
-  let lastLine = -1;
-  for (let i = steps.length - 1; i >= 0; i--) if (steps[i].event === 'line') { lastLine = i; break; }
-  const afterError = Boolean(error) && index > lastLine && lastLine >= 0;
+  // 例外の伝播で return が end の直前に記録された場合も、正常終了とは区別する。
+  const atFault = error && (isEnd || (current.event === 'return' && steps[index + 1]?.event === 'end'));
 
   let doneKind = previous ? 'done' : null;
   let done = previous ? previous.line : null;
@@ -39,9 +37,10 @@ export function describeStep(steps, index, { error = null, truncated = false } =
 
   if (current.needsInput) {
     doneKind = 'input';
-  } else if (previous && afterError) {
+  } else if (atFault) {
     doneKind = 'error';
-    done = steps[lastLine].line;
+    done = steps.at(-1).line;
+    base = current;
   } else if (previous && previous.event === 'return' && previous.func !== '<module>' && current.event === 'line') {
     // 関数から戻った。呼び出した行（同じ関数の中で、いちばん新しい行）がここで終わった
     doneKind = 'back';
@@ -77,13 +76,15 @@ export function describeStep(steps, index, { error = null, truncated = false } =
 
   let nextKind = 'line';
   if (current.needsInput) nextKind = 'input';
-  else if (isEnd) nextKind = error ? 'error' : truncated ? 'truncated' : 'end';
-  else if (afterError) nextKind = 'error';
+  else if (atFault) nextKind = 'error';
+  else if (isEnd) nextKind = truncated ? 'truncated' : 'end';
   else if (current.event === 'return') nextKind = current.func === '<module>' ? 'module-end' : 'return';
 
   return {
     done,
     doneKind,
+    focusLine: nextKind === 'line' ? current.line : ['error', 'input'].includes(nextKind) ? done : null,
+    faultVars: doneKind === 'error' ? current.vars : null,
     callee,
     next: nextKind === 'line' ? current.line : null,
     nextKind,
@@ -158,7 +159,13 @@ export function renderStepCaption(container, info, lineText, note = '') {
     const params = info.changes.slice(0, 3).map(c => `${c.name} = ${short(c.after, 12)}`).join('、');
     row('done', '呼', [`${info.done} 行目で、関数 ${info.callee} を呼び出しました。`, params ? `（${params}）` : '']);
   } else if (info.doneKind === 'error' && info.done) {
-    row('error', '誤', [`${info.done} 行目 `, code(short(lineText(info.done).trim(), 40)), ' でエラーになりました。']);
+    const source = lineText(info.done).trim();
+    const scope = info.func && info.func !== '<module>' ? `（${info.func}）` : '';
+    row('error', '止', [`${info.done} 行目${scope} `, code(short(source, 40))]);
+    const values = [...namesInLine(info.pythonLine || source)]
+      .filter(name => Object.hasOwn(info.faultVars || {}, name))
+      .slice(0, 3).map(name => `${name} = ${short(info.faultVars[name].repr, 18)}`);
+    if (values.length) row('done', '値', [code(values.join('　'))]);
   }
 
   // 次に実行する行
@@ -169,8 +176,6 @@ export function renderStepCaption(container, info, lineText, note = '') {
     row('end', '戻', [`関数 ${info.func} の最後です。呼び出した行にもどります。`]);
   } else if (info.nextKind === 'module-end') {
     row('end', '終', ['最後の行まで実行しました。']);
-  } else if (info.nextKind === 'error') {
-    row('error', '止', [`エラーで止まりました。${info.error ? `（${short(info.error, 60)}）` : ''}`]);
   } else if (info.nextKind === 'input') {
     row('error', '止', [`${info.done} 行目で ${info.needsInput} つ目の入力が足りません。「実行」で入力し直してから、もう一度「ステップ実行」を押してください。`]);
   } else if (info.nextKind === 'truncated') {
@@ -191,7 +196,7 @@ export function renderStepOutput(element, output, newOutput, { before = '', afte
   if (!element) return;
   element.replaceChildren();
   if (before) element.append(before);
-  if (!output) {
+  if (!output && !after) {
     const empty = document.createElement('span');
     empty.className = 'step-output-empty';
     empty.textContent = '（まだ出力はありません）';
@@ -206,7 +211,16 @@ export function renderStepOutput(element, output, newOutput, { before = '', afte
   } else {
     appendWithInputs(element, output, 0, output.length, inputSpans);
   }
-  if (after) element.append(after);
+  if (after) element.append(output && !output.endsWith('\n') ? after : after.trimStart());
+}
+
+/** 原因を探す視点だけを添える。直す式や入力値は提示しない。 */
+export function traceErrorText(error) {
+  if (/^IndexError: (list|string|tuple) index out of range/.test(error)) {
+    return 'IndexError　使った番号と要素の数を比べよう。';
+  }
+  if (error.startsWith('ZeroDivisionError:')) return 'ZeroDivisionError　割る数はいくつですか。';
+  return error;
 }
 
 /**
@@ -243,7 +257,7 @@ const lineMarks = new WeakMap();
  * @param {object} [options]
  * @param {boolean} [options.scroll] 次の行が見えるところまでスクロールするか
  */
-export function markStepLines(editor, { done = null, next = null } = {}, { scroll = true } = {}) {
+export function markStepLines(editor, { done = null, next = null, fault = null } = {}, { scroll = true } = {}) {
   if (!editor) return;
   const old = lineMarks.get(editor) || [];
   for (const [handle, where, cls] of old) editor.removeLineClass(handle, where, cls);
@@ -255,11 +269,23 @@ export function markStepLines(editor, { done = null, next = null } = {}, { scrol
     editor.addLineClass(handle, 'gutter', `${cls}-gutter`);
     marks.push([handle, 'background', cls], [handle, 'gutter', `${cls}-gutter`]);
   };
-  if (inRange(done) && done !== next) add(done, 'step-done');
+  if (inRange(fault)) add(fault, 'step-fault');
+  else if (inRange(done) && done !== next) add(done, 'step-done');
   if (inRange(next)) add(next, 'step-line');
   lineMarks.set(editor, marks);
-  const target = inRange(next) ? next : inRange(done) ? done : null;
+  const target = inRange(fault) ? fault : inRange(next) ? next : inRange(done) ? done : null;
   if (scroll && target) editor.scrollIntoView({ line: target - 1, ch: 0 }, 80);
+}
+
+/** 通常実行と記録前の文法エラーを同じ行・説明で示す。直前の出力も消さない。 */
+export function showRunError(editor, output, error, source) {
+  markStepLines(editor, { fault: error.line });
+  const message = document.createElement('span');
+  message.textContent = explainError(error, source);
+  if (output.textContent) output.append('\n');
+  output.append(message);
+  output.scrollTop += message.getBoundingClientRect().top - output.getBoundingClientRect().top - 10;
+  if (matchMedia('(max-width: 1000px)').matches) output.scrollIntoView({ block: 'nearest' });
 }
 
 /* ------------------------------------------------------------

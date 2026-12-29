@@ -94,6 +94,8 @@ export function createWorkbench(options) {
   let lastDefinition = '';  // 直近に描いたフローチャートの定義
   let lineByNode = {};
   let activeFlowLine = null;
+  let activeBlockLine = null;
+  let scaleBeforeStep = null;
   let renderCount = 0;
   let stepLineHandle = null;
   // フローチャートの書き方（やさしい日本語 / コードのまま）
@@ -252,7 +254,7 @@ export function createWorkbench(options) {
   /** 今保存されているコード（無ければ空） */
   function savedCode() {
     const text = safeStorage.get(codeKey);
-    if (text) return text;
+    if (text !== null) return text;
     // 字を残すようになる前の保存は、ブロックの形からコードを作る
     const saved = safeStorage.get(storageKey);
     if (!saved) return '';
@@ -324,14 +326,25 @@ export function createWorkbench(options) {
       return Blockly.Python.workspaceToCode(workspace);
     } catch (e) {
       console.error('コード生成に失敗:', e);
-      return `# コードを作れませんでした: ${e.message}\n`;
+      return null;
     }
   }
 
   /** ブロック → コード */
   const blocksToCode = debounce(() => {
     if (syncing) return;
+    // 変換を待つ間に古いブロックを動かしても、書き足した Python を上書きしない。
+    if (editor.getValue() !== syncedCode) {
+      codeToBlocks.flush();
+      toast('書き換えた Python に合わせてブロックを更新しました。ブロックの変更をもう一度試してください。');
+      return;
+    }
     const code = generateCode();
+    if (code === null) {
+      report({ rawCount: -1 });
+      toast('ブロックを読み取れなかったので、Python は変更していません。');
+      return;
+    }
     if (editor.getValue() !== code) {
       syncing = true;
       const cursor = editor.getCursor();
@@ -340,7 +353,7 @@ export function createWorkbench(options) {
       syncing = false;
     }
     syncedCode = code;
-    report({ rawCount: 0 });
+    reportBlocks();
     scheduleFlowchart();
     save();
   }, BLOCKS_TO_CODE_MS);
@@ -352,9 +365,7 @@ export function createWorkbench(options) {
 
     syncing = true;
     try {
-      const result = pythonToBlocks(code, workspace);
-      syncedCode = code;
-      report({ rawCount: result.ok ? result.rawCount : -1 });
+      loadBlocks(code);
       fitBlocks();
     } finally {
       syncing = false;
@@ -381,6 +392,18 @@ export function createWorkbench(options) {
   /** 状態を外に伝える */
   function report(state) {
     if (onStatus) onStatus(state);
+  }
+
+  function reportBlocks() {
+    if (!onStatus) return;
+    const raw = workspace.getAllBlocks(false).filter(b => b.type === 'py_raw' || b.type === 'py_raw_value');
+    report({ rawCount: raw.length });
+  }
+
+  function loadBlocks(code) {
+    const result = pythonToBlocks(code, workspace);
+    syncedCode = result.ok ? code : null;
+    report({ rawCount: result.ok ? result.rawCount : -1 });
   }
 
   /* ---------- フローチャート ---------- */
@@ -428,6 +451,7 @@ export function createWorkbench(options) {
     if (!force && preview.definition && preview.definition === lastDefinition) {
       // 空行を足しただけでも、図とコードの行番号の対応は変わる。
       lineByNode = preview.lineByNode;
+      fitFlowchart();
       highlightFlowLine(activeFlowLine);
       return;
     }
@@ -454,6 +478,7 @@ export function createWorkbench(options) {
       scale: flowZoom,
     });
     if (used) flowScale = used;
+    if (activeFlowLine) highlightFlowLine(activeFlowLine);
   }
 
   /**
@@ -495,7 +520,7 @@ export function createWorkbench(options) {
     try {
       workspace.zoomToFit();
       // 小さくなりすぎても大きくなりすぎても読みにくいので、ほどよい範囲に収める
-      const scale = workspace.getScale();
+      const scale = workspace.scale;
       if (scale > 1) workspace.setScale(1);
       else if (scale < 0.5) workspace.setScale(0.5);
 
@@ -511,6 +536,7 @@ export function createWorkbench(options) {
         // 画面の外に出て切れてしまう。読む順に合わせて左上をそろえる。
         workspace.scroll(margin - content.left, margin - content.top);
       }
+      if (activeBlockLine) highlightBlockLine(activeBlockLine);
     } catch (e) {
       console.warn('ブロックの表示調整に失敗:', e);
     }
@@ -547,6 +573,7 @@ export function createWorkbench(options) {
       if (!blocklyHost || !blocklyHost.offsetWidth || !blocklyHost.offsetHeight) return;
       Blockly.svgResize(workspace);
       if (blocksFitPending) fitBlocks();
+      else if (activeBlockLine) highlightBlockLine(activeBlockLine);
     };
     if (blocklyHost) new ResizeObserver(resizeBlocks).observe(blocklyHost);
     const editorHost = editor.getWrapperElement().parentElement;
@@ -598,6 +625,11 @@ export function createWorkbench(options) {
    * @param {number|null} line
    */
   function highlightBlockLine(line) {
+    activeBlockLine = line;
+    if (!document.body.classList.contains('step-mode') && scaleBeforeStep !== null) {
+      workspace.setScale(scaleBeforeStep);
+      scaleBeforeStep = null;
+    }
     for (const block of workspace.getAllBlocks(false)) {
       block.getSvgRoot()?.classList.remove('step-block');
     }
@@ -610,9 +642,21 @@ export function createWorkbench(options) {
         first = first || block;
       }
     }
-    if (first) {
+    if (first && document.getElementById(blocklyId).offsetWidth) {
       try {
-        workspace.centerOnBlock(first.id);
+        // 子や後続を含むブロック全体の中央では、入れ子の条件が枠外になる。
+        // ヘッダーの左端と上端を守り、値を読むための余白を残す。
+        // 自動縮小した文字を最初の表示で読みやすくする。その後の手動ズームは保つ。
+        if (scaleBeforeStep === null) {
+          scaleBeforeStep = workspace.scale;
+          if (workspace.scale < 0.95) workspace.setScale(0.95);
+        }
+        const { x, y } = first.getRelativeToSurfaceXY();
+        const { viewWidth, viewHeight } = workspace.getMetrics();
+        const scale = workspace.scale;
+        const left = Math.max(10, (viewWidth - first.width * scale) / 2);
+        const top = Math.max(8, (viewHeight - first.height * scale) / 2);
+        workspace.scroll(left - x * scale, top - y * scale);
       } catch {
         // 画面に無いときは何もしない
       }
@@ -627,8 +671,7 @@ export function createWorkbench(options) {
     const code = editor.getValue();
     syncing = true;
     try {
-      pythonToBlocks(code, workspace);
-      syncedCode = code;
+      loadBlocks(code);
       fitBlocks();
     } finally {
       syncing = false;
@@ -649,15 +692,14 @@ export function createWorkbench(options) {
     try {
       if (initialCode) {
         const backedUp = backupBefore(initialCode);
-        pythonToBlocks(initialCode, workspace);
+        loadBlocks(initialCode);
         editor.setValue(initialCode);
-        syncedCode = initialCode;
         // 上書きしたことを、控えのありなしと合わせて知らせる
         announceShared(backedUp);
         return;
       }
       const saved = safeStorage.get(storageKey);
-      const text = savedCode();
+      const text = safeStorage.get(codeKey);
       if (saved) {
         // 読み込みの出来事が後から届くと、コードがブロックから作り直されてしまう。止めておく
         Blockly.Events.disable();
@@ -666,29 +708,29 @@ export function createWorkbench(options) {
         } finally {
           Blockly.Events.enable();
         }
-      } else if (text) {
-        pythonToBlocks(text, workspace);
-      } else if (starterCode) {
-        pythonToBlocks(starterCode, workspace);
+      } else {
+        const source = text ?? starterCode ?? '';
+        loadBlocks(source);
+        editor.setValue(source);
+        return;
       }
       const code = generateCode();
       // 書いた字（打ちかけ・ブロックにならない行も含む）を優先して見せる
-      if (text && text !== code) {
-        if (saved) pythonToBlocks(text, workspace);
+      if (text !== null && text !== code) {
+        loadBlocks(text);
         editor.setValue(text);
-        syncedCode = text;
       } else {
-        editor.setValue(code);
-        syncedCode = code;
+        editor.setValue(code ?? '');
+        syncedCode = editor.getValue();
+        reportBlocks();
       }
     } catch (e) {
       console.warn('ブロックを戻せなかったので、保存したコードの字から作り直します:', e);
       Blockly.Events.disable();
       try { workspace.clear(); } finally { Blockly.Events.enable(); }
-      const text = savedCode() || starterCode;
-      if (text) pythonToBlocks(text, workspace);
-      editor.setValue(text || generateCode());
-      syncedCode = editor.getValue();
+      const text = safeStorage.get(codeKey) ?? (savedCode() || starterCode);
+      loadBlocks(text);
+      editor.setValue(text);
     } finally {
       syncing = false;
       restored = true;
@@ -704,8 +746,7 @@ export function createWorkbench(options) {
     syncing = true;
     try {
       editor.setValue(code);
-      pythonToBlocks(code, workspace);
-      syncedCode = code;
+      loadBlocks(code);
       fitBlocks();
     } finally {
       syncing = false;
@@ -724,6 +765,7 @@ export function createWorkbench(options) {
       try { workspace.clear(); } finally { Blockly.Events.enable(); }
       editor.setValue('');
       syncedCode = '';
+      report({ rawCount: 0 });
     } finally {
       syncing = false;
     }

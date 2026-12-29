@@ -327,6 +327,18 @@ print(info)
   check('ステップ: エラーの中身が分かる', String(broken.error).includes('NameError'),
     `\n  ${broken.error}`);
 
+  // 捕まえた例外や、後始末で変わった値を原因として示さない。
+  const cleanup = await recordTrace(pyodide, [
+    'def split(n):', '    try:', '        print([][1])', '    except IndexError:',
+    '        try:', '            return 20 // n', '        finally:', '            n = 5',
+    '            print(n)', 'print(split(0))',
+  ].join('\n'), []);
+  const fault = cleanup.steps.at(-1);
+  equal('ステップ: 呼び出し元に戻る前の例外行', fault.line, 6);
+  equal('ステップ: 例外を起こした関数', fault.func, 'split');
+  equal('ステップ: finally で変わる前の値', fault.vars.n?.repr, '0');
+  equal('ステップ: 後始末の出力も残る', fault.output, '5\n');
+
   // 文法エラーはやさしく伝えること
   const syntax = await recordTrace(pyodide, 'if x\n', []);
   check('ステップ: 文法エラーを伝える', String(syntax.error).includes('文法エラー'),

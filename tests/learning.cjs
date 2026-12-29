@@ -533,3 +533,230 @@ test('一行修正後に図が描き終わってもスマホの入力欄と出�
   await redrawWhileReading('#output');
   assert.equal(await p.textContent('#output'), '10\n13\n');
 });
+
+const nestedRows = [
+  'def tally(rows):', '    total = 0', '    for row in rows:',
+  '        for j in range(len(row) + 1):', '            if row[j] > 0:',
+  '                total += row[j]', '    return total',
+  'values = [[4, -2], [5, 1]]', 'print(tally(values))',
+].join('\n');
+
+test('原因行を関数内の添字と照合し、図・表記・ブロックを経て一行直す', async t => {
+  const p = await open(t);
+  await edit(p, nestedRows);
+  await p.click('#run-btn');
+  await p.waitForSelector('#output:has-text("IndexError")');
+  assert.match(await p.textContent('#output'), /5 行目/);
+  await traceEnd(p);
+  assert.match(await p.textContent('#step-caption'), /5 行目.*row\[j\]/);
+  assert.match(await p.textContent('#step-vars'), /j整数2/);
+  assert.match(await p.textContent('#step-caption'), /j = 2/);
+  const position = await p.textContent('#step-label');
+  await p.click('[data-stage=panel-flow][role=tab]');
+  await p.waitForSelector('#flowchart g.node.step-active:has-text("row")', { timeout: 7000 });
+  await p.click('#flow-ktph');
+  await p.waitForSelector('#flowchart pre .step-active:has-text("row")', { timeout: 4000 });
+  await p.click('[data-stage=panel-blocks][role=tab]');
+  await p.waitForSelector('.step-block', { timeout: 4000 });
+  await p.click('[data-stage=panel-code][role=tab]');
+  assert.equal(await p.textContent('#step-label'), position);
+  assert.equal(await read(p), nestedRows);
+  await p.click('#step-prev');
+  assert.match(await p.textContent('#step-caption'), /次5 行目/);
+  await replaceLine(p, 4, '        for j in range(len(row)):');
+  await p.click('#run-btn');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.equal(await p.textContent('#output'), '10\n');
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), '10\n');
+});
+
+test('原因行は finally の行ではなく除算した行。自由に書くの修正は再読込でも続けられる', async t => {
+  const p = await open(t, 'lessons.html#intro#for-trace', 390);
+  await p.tap('#free-coding');
+  const src = 'def share(n):\n    try:\n        return 12 // n\n    finally:\n        print("済")\nprint(share(0))';
+  await edit(p, src);
+  await traceEnd(p);
+  assert.match(await p.textContent('#step-caption'), /3 行目.*12 \/\/ n/);
+  assert.match(await p.textContent('#step-vars'), /n整数0/);
+  assert.match(await p.textContent('#output'), /済.*ZeroDivisionError/s);
+  await replaceLine(p, 6, 'print(share(4))');
+  await p.tap('#run-btn');
+  await p.waitForSelector('#output:has-text("済")');
+  await p.reload();
+  await p.waitForSelector('#loader', { state: 'hidden' });
+  assert.equal(await p.textContent('#problem-title'), '自由に書く');
+  assert.equal(await read(p), src.replace('share(0)', 'share(4)'));
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), '済\n3\n');
+});
+
+test('原因行と手掛かりは構文ミスでもスマホのステップ実行から読める', async t => {
+  const p = await open(t, '', 390);
+  await edit(p, 'points = [3, 6]\nfor v in points\n    print(v)');
+  await p.tap('#step-btn');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.match(await p.textContent('#output'), /2 行目[\s\S]*for v in points/);
+  const box = await p.locator('#output').boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 845);
+  assert.equal(await p.isVisible('#step-panel'), false);
+  await replaceLine(p, 2, 'for v in points:');
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), '3\n6\n');
+});
+
+test('入力のある関数を別の関数から呼び、中止、例外、再実行、ステップを行き来する', async t => {
+  const p = await open(t, '', 390);
+  const src = 'def read_n():\n    return int(input("人数？"))\ndef cost():\n    return read_n() * 7\nprint(cost())';
+  await edit(p, src);
+  await p.tap('#run-btn');
+  await p.waitForSelector('#runtime-input:visible, #output:has-text("SyntaxError")');
+  assert.equal(await p.isVisible('#runtime-input'), true);
+  await p.tap('#runtime-stop');
+  await p.waitForSelector('#run-btn:enabled');
+  await p.tap('#run-btn');
+  await send(p, 'x');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.match(await p.textContent('#output'), /2 行目[\s\S]*ValueError/);
+  await p.tap('#run-btn');
+  await send(p, '6');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.equal(await p.textContent('#output'), '人数？6\n42\n');
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), '人数？6\n42\n');
+  assert.equal(await read(p), src);
+});
+
+test('入力のあるループが0回なら入力不要。通ったときだけ不足の行で止まる', async t => {
+  const p = await open(t);
+  await edit(p, 'for item in []:\n    print(input("品名？"))\nprint("完了")');
+  await p.click('#step-btn');
+  assert.equal(await p.isVisible('#step-next'), true);
+  await p.keyboard.press('End');
+  assert.equal(await p.textContent('#output'), '完了\n');
+  await replaceLine(p, 1, 'for item in [1]:');
+  await traceEnd(p);
+  assert.match(await p.textContent('#step-caption'), /2 行目.*1 つ目/);
+  assert.doesNotMatch(await p.textContent('#output'), /完了/);
+});
+
+test('同期前のブロック操作で新しいPythonの追記を消さず、再同期したら両方の編集を試せる', async t => {
+  const p = await open(t);
+  const prefix = 'points = [6, 9]\nprint(points[0])';
+  const src = prefix + '\nprint([v**2 for v in points]) # 追加';
+  await edit(p, prefix);
+  await p.waitForFunction(() => Blockly.getMainWorkspace().getAllBlocks(false).some(b => b.getFieldValue('NUM') === 6));
+  const changeBlock = () => p.evaluate(() => {
+    const block = Blockly.getMainWorkspace().getAllBlocks(false).find(b => b.getFieldValue('NUM') === 6);
+    block.setFieldValue(8, 'NUM');
+  });
+  await edit(p, src);
+  await changeBlock();
+  await p.waitForTimeout(1600);
+  assert.equal(await read(p), src);
+  await changeBlock();
+  await p.waitForFunction(() => document.querySelector('#panel-code .CodeMirror').CodeMirror.getValue().includes('[8, 9]'));
+  await p.click('#run-btn');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.equal(await p.textContent('#output'), '8\n[64, 81]\n');
+  const revised = await read(p);
+  const [file] = await Promise.all([p.waitForEvent('download'), p.click('#code-download')]);
+  assert.equal(await require('node:fs/promises').readFile(await file.path(), 'utf8'), revised);
+  await p.reload();
+  await p.waitForSelector('#loader', { state: 'hidden' });
+  assert.equal(await read(p), revised);
+});
+
+test('同期前にキーボードで空にして再読込しても前のブロックから復活しない', async t => {
+  const p = await open(t);
+  await edit(p, 'print(583)');
+  await p.waitForFunction(() => Blockly.getMainWorkspace().getAllBlocks(false).some(b => b.getFieldValue('NUM') === 583));
+  await editor(p).evaluate(e => { e.CodeMirror.focus(); e.CodeMirror.execCommand('selectAll'); });
+  await p.keyboard.press('Backspace');
+  assert.equal(await read(p), '');
+  await p.reload();
+  await p.waitForSelector('#loader', { state: 'hidden' });
+  assert.equal(await read(p), '');
+});
+
+test('入門の入力課で自分で送った値を追い、次の予想問題では指定値に戻る', async t => {
+  const p = await open(t, 'lessons.html#intro#input-basic', 390);
+  await p.tap('#run-btn');
+  await p.waitForSelector('#runtime-input:visible, #output:has-text("たろう")');
+  assert.equal(await p.isVisible('#runtime-input'), true);
+  await p.waitForFunction(() => {
+    const r = document.querySelector('#runtime-input').getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight + 1;
+  }, null, { timeout: 3000 });
+  await send(p, 'ミント');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.match(await p.textContent('#output'), /こんにちは ミント さん/);
+  await traceEnd(p);
+  assert.match(await p.textContent('#output'), /名前は？ミント\nこんにちは ミント さん/);
+  await p.tap('#step-exit');
+  await p.evaluate(() => { location.hash = 'intro#input-trace'; });
+  await p.fill('#trace-answer', '21');
+  await p.tap('#check-btn');
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), '7\n21\n');
+});
+
+test('原因行の図の文字とブロックの先頭が狭い表示枠の中にある', async t => {
+  const p = await open(t, '', 390);
+  await edit(p, nestedRows);
+  await traceEnd(p);
+  const inPanel = async (frame, label) => {
+    await p.waitForFunction(([frame, label]) => {
+      const panel = document.querySelector(frame).getBoundingClientRect();
+      const text = document.querySelector(label)?.getBoundingClientRect();
+      return text && text.height >= 12 && text.top >= panel.top && text.bottom <= panel.bottom
+        && text.left >= panel.left && text.right <= panel.right;
+    }, [frame, label], { timeout: 5000 });
+  };
+  await p.tap('[role=tab][data-stage=panel-flow]');
+  await p.waitForSelector('#flowchart .step-active');
+  await inPanel('#flow-body', '#flowchart .step-active .label');
+  await p.tap('[role=tab][data-stage=panel-blocks]');
+  await inPanel('#blockly-area', '.step-block .blocklyText');
+  const start = await p.locator('.step-block .blocklyText').first().boundingBox();
+  const menu = await p.locator('.blocklyToolboxDiv').first().boundingBox();
+  assert.ok(start.x >= menu.x + menu.width);
+  await p.tap('[role=tab][data-stage=panel-code]');
+  await inPanel('#panel-code', '.step-fault-gutter .CodeMirror-linenumber');
+  assert.match(await p.textContent('#step-caption'), /row = \[4, -2\].*j = 2/);
+  assert.match(await p.textContent('#output'), /IndexError.*番号/);
+});
+
+test('変換できない複合文を残して別のブロックを編集し、再読込後も状態を示す', async t => {
+  const p = await open(t);
+  const raw = 'try:\n    print(points[1])\nexcept IndexError:\n    print("範囲")\nfinally:\n    print("完了")';
+  await edit(p, 'points = [6, 9]\n' + raw + '\nprint(points[0])');
+  await p.waitForFunction(() => Blockly.getMainWorkspace().getAllBlocks(false).some(b => b.type === 'py_raw'), null, { timeout: 5000 });
+  await p.evaluate(() => {
+    Blockly.getMainWorkspace().getAllBlocks(false).find(b => b.getFieldValue('NUM') === 6).setFieldValue(8, 'NUM');
+  });
+  await p.waitForFunction(() => document.querySelector('#panel-code .CodeMirror').CodeMirror.getValue().includes('[8, 9]'));
+  assert.ok((await read(p)).includes(raw));
+  await p.reload();
+  await p.waitForSelector('#loader', { state: 'hidden' });
+  assert.ok((await read(p)).includes(raw));
+  await p.click('#run-btn');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.equal(await p.textContent('#output'), '9\n完了\n8\n');
+  assert.match(await p.textContent('#sync-chip'), /ブロックにできず/);
+});
+
+test('入門の入力課でも送信前に中止して、別の値でやり直せる', async t => {
+  const p = await open(t, 'lessons.html#intro#input-basic', 390);
+  await p.tap('#run-btn');
+  await p.fill('#runtime-input', '途中');
+  assert.equal(await p.isVisible('#runtime-stop'), true);
+  await p.tap('#runtime-stop');
+  await p.waitForSelector('#output:has-text("止めました")');
+  await p.tap('#run-btn');
+  await p.waitForSelector('#runtime-input');
+  assert.equal(await p.inputValue('#runtime-input'), '');
+  await send(p, 'ユズ');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.equal(await p.textContent('#output'), '名前は？ユズ\nこんにちは ユズ さん\n');
+});
