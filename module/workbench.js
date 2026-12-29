@@ -16,7 +16,7 @@ import { pythonToBlocks } from './py2blocks.js';
 import { defineBlocks, buildToolbox } from './blockdefs.js';
 import { autoIndent, formatCode } from './pyformat.js';
 import { CodeCompletionEngine } from './completion.js';
-import { debounce, throttle, toast, safeStorage } from './ui.js';
+import { debounce, throttle, toast, safeStorage, showFix } from './ui.js';
 import { attachHalfWidth } from './halfwidth.js';
 import { attachBlockScope } from './blockscope.js';
 import { attachNameFix, registerNames } from './namefix.js';
@@ -363,6 +363,8 @@ export function createWorkbench(options) {
   });
 
   editor.on('change', () => {
+    // 修正案は実行時の全文を差し替えるので、追記したら取り下げる。
+    showFix(null);
     scheduleFlowchart();
     if (syncing) return;
     codeToBlocks();
@@ -703,6 +705,7 @@ export function createWorkbench(options) {
 
   /** コードを差し替える（ブロックも作り直す） */
   function setCode(code) {
+    blocksToCode.cancel();
     syncing = true;
     try {
       editor.setValue(code);
@@ -718,9 +721,12 @@ export function createWorkbench(options) {
 
   /** すべて消す */
   function clearAll() {
+    blocksToCode.cancel();
     syncing = true;
     try {
-      workspace.clear();
+      // 消去のイベントが遅れて届くと、直後に戻した元の字が再生成されてしまう。
+      Blockly.Events.disable();
+      try { workspace.clear(); } finally { Blockly.Events.enable(); }
       editor.setValue('');
       syncedCode = '';
     } finally {

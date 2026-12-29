@@ -11,7 +11,7 @@ import {
 } from './stepview.js';
 import { showBlockAt } from './blockscope.js';
 import {
-  confirmDialog, toast, initSidebar, initTabs, initMaximize,
+  confirmDialog, toast, dismissHint, initSidebar, initTabs, initMaximize,
   takeCodeFromUrl, makeShareUrl, showShareDialog, showFix, safeStorage, bootPython,
   makeEditorFriendly, bindRunShortcut, addTextSizeControl, addCodeZoom, addBlocksZoom, addOutputZoom,
 } from './ui.js';
@@ -50,9 +50,6 @@ let inputReject = null;
 let runCancelled = false;
 /** 今動いている実行（止めたあと、終わるのを待ってから次を始める） */
 let currentRun = null;
-/** 「下の欄に答えを打って」の通知を、このページを開いてから出したか */
-let inputHintShown = false;
-
 /** ステップ実行の状態 */
 const step = { list: [], index: 0, active: false, error: null, truncated: false };
 
@@ -113,10 +110,6 @@ function createCustomInput() {
     container.classList.remove('is-flash');
     void container.offsetWidth;
     container.classList.add('is-flash');
-    if (!inputHintShown) {
-      inputHintShown = true;
-      toast('下の欄に答えを打って Enter を押してください', 4000);
-    }
     updateStepInputs();
     $('runtime-input').focus();
   });
@@ -148,6 +141,7 @@ async function runCode() {
 }
 
 async function runCodeOnce() {
+  dismissHint();
   exitStepMode();
   if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'nearest' });
 
@@ -179,7 +173,7 @@ async function runCodeOnce() {
     } else if (result.error) {
       if (output.textContent) output.append('\n');
       output.append(explainError(result.error, code));
-      showFix(suggestFix(code, result.error), applyFix, result.error);
+      if (bench.getCode() === code) showFix(suggestFix(code, result.error), applyFix, result.error);
     } else {
       if (!output.textContent) output.textContent = '(出力なし)';
       // エラーにはならないが、思ったとおりに動かないかもしれない書き方を、出力の下に小さく書く
@@ -200,7 +194,7 @@ async function runCodeOnce() {
     inputCallback = null;
     // 実行で打った値を、ステップ実行の欄に写しておく（打ち直さなくてよい）
     const box = $('step-input-values');
-    if (typedInputs.length && box && !box.value.trim()) box.value = typedInputs.join('\n');
+    if (!runCancelled && typedInputs.length && !manualStepInputs) box.value = typedInputs.join('\n');
     updateStepInputs();
   }
 }
@@ -245,6 +239,8 @@ function applyFix(code, line) {
 
 /** 実行のときに打った値。次のステップ実行に引きつぐ */
 const typedInputs = [];
+// 手で用意した値は残し、欄を空にすると通常実行からの転記に戻す。
+let manualStepInputs = false;
 
 /**
  * input() を使うコードのときだけ、ステップ実行用の欄を出す。
@@ -255,10 +251,12 @@ function updateStepInputs() {
   const asking = $('runtime-input-container').style.display === 'flex';
   const needed = needsInput(pyodide, bench.getCode()) && !asking;
   $('step-inputs').classList.toggle('is-visible', needed);
+  $('input-source').textContent = manualStepInputs ? '手入力' : $('step-input-values').value ? '直前の実行から' : '';
 }
 
 /** ステップ実行を始める */
 async function startStepMode() {
+  dismissHint();
   if (cancelInputWait()) await currentRun;
   const code = bench.getCode();
   const output = $('output');
@@ -329,7 +327,8 @@ async function startStepMode() {
     // ← → で進めるように、キーを受け取れるボタンへフォーカスを移す。
     // （エディタにフォーカスが残っていると、矢印キーはカーソル移動になってしまう）
     $('step-next').focus();
-    toast(`${trace.steps.length} 回ぶんの動きを記録しました。← → で移動、Esc でやめる`, 3200);
+    $('trace-source').textContent = needsInput(pyodide, code)
+      ? (manualStepInputs ? '手入力した値で実行' : '直前の入力で実行') : 'ステップ実行';
   } catch (error) {
     console.error('ステップ実行に失敗:', error);
     output.textContent = 'ステップ実行に失敗しました: ' + error.message;
@@ -384,7 +383,7 @@ function showStep(index) {
   // 「なぜか変数がからっぽ」に見えるので、理由を出力と同時に見せる。
   const before = step.missingInput
     ? '入力の値が足りませんでした。足りない分は空文字で進んでいます。\n'
-      + '   左下の欄に値を書き足して、もう一度「ステップ実行」を押してください。\n\n'
+      + '   「終了」を押して入力欄に値を書き足し、もう一度「ステップ実行」を押してください。\n\n'
     : '';
   let after = '';
   if (isLast) {
@@ -441,6 +440,10 @@ function setLayout(next, remember = true) {
  * ========================================================== */
 
 function setupControls() {
+  $('step-input-values').addEventListener('input', event => {
+    manualStepInputs = event.target.value !== '';
+    updateStepInputs();
+  });
   $('run-btn').addEventListener('click', runCode);
   $('step-btn').addEventListener('click', () => {
     if (step.active) exitStepMode();
@@ -460,6 +463,7 @@ function setupControls() {
     if (cancelInputWait()) await currentRun;
     exitStepMode();
     $('step-input-values').value = '';
+    manualStepInputs = false;
     $('runtime-input').value = '';
     showFix(null);
     // 消す前のコードを控えておき、通知の「元に戻す」で戻せるようにする
@@ -635,6 +639,8 @@ async function init() {
     bench.editor.on('change', updateStepInputs);
     // 入力待ちのままコードを書き換えたら、古いコードの実行は止める（入力欄が出たまま残らないように）
     bench.editor.on('change', () => {
+      if (step.active) exitStepMode();
+      showCommonNotes([]);
       if (cancelInputWait()) toast('コードが変わったので、実行を止めました', 3000);
     });
 

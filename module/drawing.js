@@ -445,7 +445,7 @@ async function runCode() {
       output.textContent = result.error
         ? explainError(result.error, code)
         : (result.output || '描きました（出力はありません）');
-      showFix(suggestFix(code, result.error), applyFix, result.error);
+      if (bench.getCode() === code) showFix(suggestFix(code, result.error), applyFix, result.error);
       if (!result.error) appendNotes(code);
       setCanvasState(result.error ? '停止中' : '描画ずみ', false);
     }
@@ -493,7 +493,7 @@ p5._looping = True
 
   if (setupRun.error) {
     output.textContent = explainError(setupRun.error, code);
-    showFix(suggestFix(code, setupRun.error), applyFix, setupRun.error);
+    if (bench.getCode() === code) showFix(suggestFix(code, setupRun.error), applyFix, setupRun.error);
     setCanvasState('停止中', false);
     return;
   }
@@ -596,7 +596,7 @@ f"{p5._target_fps},{1 if p5._looping else 0}"
         }
         if (handled.error) {
           output.textContent = 'マウスやキーの関数でエラーが起きました\n' + explainError(handled.error, code);
-          showFix(suggestFix(code, handled.error), applyFix, handled.error);
+          if (bench.getCode() === code) showFix(suggestFix(code, handled.error), applyFix, handled.error);
           stopAnimation(null);
           return;
         }
@@ -623,7 +623,7 @@ f"{p5._target_fps},{1 if p5._looping else 0}"
 
       if (frame.error) {
         output.textContent = 'アニメーションでエラーが起きました\n' + explainError(frame.error, code);
-        showFix(suggestFix(code, frame.error), applyFix, frame.error);
+        if (bench.getCode() === code) showFix(suggestFix(code, frame.error), applyFix, frame.error);
         stopAnimation(null);
         return;
       }

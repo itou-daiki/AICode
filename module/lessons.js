@@ -799,7 +799,7 @@ async function runCurrentOnce() {
     if (result.error) {
       if ($('output').textContent) $('output').append('\n');
       $('output').append(explainError(result.error, code));
-      showFix(suggestFix(code, result.error), applyFix, result.error);
+      if (problem === current && currentCode() === code) showFix(suggestFix(code, result.error), applyFix, result.error);
     } else if (!$('output').textContent) {
       $('output').textContent = '(出力なし)';
     }
@@ -1490,6 +1490,7 @@ async function init() {
     addOutputZoom($('output-body'), $('output-clear').parentElement);
 
     editorPy.on('change', () => {
+      showFix(null);
       // コードを書き換えたら、記録と合わなくなるのでステップ実行を終える
       if (step.active) exitStepMode();
       // 入力待ちのままコードを書き換えたら、古いコードの実行は止める（入力欄が出たまま残らないように）

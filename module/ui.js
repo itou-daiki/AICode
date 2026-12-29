@@ -178,6 +178,11 @@ export function toast(message, duration = 2200, action = null) {
   toastTimer = setTimeout(hideToast, duration);
 }
 
+// 次の操作に移ったら、戻すボタンのない案内だけを閉じる。
+export function dismissHint() {
+  if (toastElement && !toastElement.classList.contains('has-action')) hideToast();
+}
+
 function hideToast() {
   clearTimeout(toastTimer);
   toastElement.classList.remove('is-visible', 'has-action');

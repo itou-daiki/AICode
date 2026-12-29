@@ -112,3 +112,31 @@ test('つまずき解説は途中の編集欄に飛ばずページ先頭から�
   await p.waitForSelector('.CodeMirror');
   assert.equal(await p.evaluate(() => window.scrollY), 0);
 });
+
+test('実行後に追記すると前のコード用の修正ボタンは残らない', async t => {
+  const p = await open(t);
+  await edit(p, 'if True\n    print(1)');
+  await p.click('#run-btn');
+  await p.waitForSelector('#fix-note button');
+  await edit(p, 'if True\n    print(1)\nprint(2)');
+  assert.equal(await p.locator('#fix-note button').count(), 0);
+});
+
+test('誤入力を直して再実行した値を追い、手で用意した入力は残す', async t => {
+  const p = await open(t);
+  await edit(p, 'x = int(input())\nprint(x * 2)');
+  for (const value of ['abc', '7', '8']) {
+    if (value === '8') await p.fill('#step-input-values', '0');
+    await p.click('#run-btn');
+    await p.fill('#runtime-input', value);
+    await p.press('#runtime-input', 'Enter');
+    await p.waitForSelector('#run-btn:enabled');
+    assert.equal(await p.inputValue('#step-input-values'), value === '8' ? '0' : value);
+  }
+  await p.click('#step-btn');
+  await p.waitForSelector('#step-next');
+  await p.keyboard.press('End');
+  assert.match(await p.textContent('#output'), /\n0\s*$/);
+  await edit(p, 'print(123)');
+  assert.equal(await p.isVisible('#step-panel'), false);
+});
