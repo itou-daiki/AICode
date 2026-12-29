@@ -92,14 +92,24 @@ function ensureDialog() {
  * @param {object} options
  * @param {string} options.title 見出し
  * @param {string} [options.message] 説明
+ * @param {string} [options.preview] 適用する前に確認するコード
  * @param {string} [options.okLabel] 実行ボタンの文言
  * @param {string} [options.tone] 'danger'（既定）か 'primary'
  * @returns {Promise<boolean>} OK が押されたか
  */
-export function confirmDialog({ title, message = '', okLabel = '実行', tone = 'danger' }) {
+export function confirmDialog({ title, message = '', preview = '', okLabel = '実行', tone = 'danger' }) {
   const dialog = ensureDialog();
+  // Esc で閉じると前回の returnValue が残る。
+  dialog.returnValue = '';
   dialog.querySelector('[data-role="title"]').textContent = title;
   dialog.querySelector('[data-role="message"]').textContent = message;
+  dialog.querySelector('pre')?.remove();
+  if (preview) {
+    const code = document.createElement('pre');
+    code.textContent = preview;
+    code.tabIndex = 0;
+    dialog.querySelector('.dialog-body').append(code);
+  }
 
   const ok = dialog.querySelector('[data-role="ok"]');
   ok.textContent = okLabel;
@@ -124,6 +134,16 @@ export function confirmDialog({ title, message = '', okLabel = '実行', tone = 
     };
     dialog.addEventListener('click', onClick);
     dialog.addEventListener('close', () => finish(dialog.returnValue === 'ok'), { once: true });
+  });
+}
+
+/** AI が返したコードをそのまま表示し、全体を置き換える前に確認する。 */
+export function confirmCodeReplacement(preview) {
+  return confirmDialog({
+    title: 'AI の修正案を使いますか？',
+    message: '今のコード全体を次の内容に置き換えます。',
+    preview,
+    okLabel: '置き換える',
   });
 }
 

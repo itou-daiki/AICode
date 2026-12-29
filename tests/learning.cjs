@@ -1,0 +1,307 @@
+// 授業での入力・予想・修正を、架空のコードと端末内で完結する応答で確認する。
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { chromium, webkit } = require('playwright');
+const base = process.env.BASE_URL || 'http://127.0.0.1:19020/';
+let browser;
+before(async () => { browser = await (process.env.ENGINE === 'webkit' ? webkit : chromium).launch(); });
+after(async () => { await browser?.close(); });
+
+async function open(t, path = '', width = 1280, ai = false) {
+  const page = await browser.newPage({
+    viewport: { width, height: width === 390 ? 844 : 720 },
+    hasTouch: width === 390, isMobile: width === 390,
+  });
+  page.setDefaultTimeout(60000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  t.after(async () => {
+    await page.close();
+    assert.deepEqual(errors, []);
+  });
+  await page.route('https://generativelanguage.googleapis.com/**', route => route.abort());
+  if (ai) await page.addInitScript(() => localStorage.setItem('gemini_api_key', 'local-test'));
+  await page.goto(new URL(path, base).href);
+  await page.waitForSelector('#loader', { state: 'hidden' });
+  return page;
+}
+
+const editor = p => p.locator('#stage-python .CodeMirror, #panel-code .CodeMirror').first();
+const edit = (p, code) => editor(p).evaluate((el, c) => el.CodeMirror.setValue(c), code);
+const read = p => editor(p).evaluate(el => el.CodeMirror.getValue());
+
+test('AI 修正は編集や問題移動を越えて適用されず、確認と取り消しができる', async t => {
+  const p = await open(t, 'lessons.html', 1280, true);
+  const api = 'https://generativelanguage.googleapis.com/**';
+  const fixed = 'print(90)\n';
+  const reply = route => route.fulfill({ json: {
+    candidates: [{ content: { parts: [{ text: '```python\n' + fixed + '```' }] } }],
+  } });
+  await p.click('#free-coding');
+  assert.equal(await p.isVisible('#check-btn'), false);
+  await edit(p, 'print(9)');
+  async function delayWhile(change) {
+    let release;
+    const waiting = new Promise(resolve => { release = resolve; });
+    await p.route(api, async route => {
+      await waiting;
+      await reply(route);
+    }, { times: 1 });
+    const sent = p.waitForRequest(api);
+    await p.click('#ai-fix-code');
+    await sent;
+    await change();
+    release();
+    await p.waitForFunction(() => !document.getElementById('ai-fix-code').disabled);
+    assert.equal(await p.isVisible('dialog[open]'), false);
+  }
+  const edited = 'print(9)\nprint(10)';
+  await delayWhile(() => edit(p, edited));
+  assert.equal(await read(p), edited);
+  await delayWhile(async () => {
+    await p.click('#free-coding');
+    await edit(p, edited);
+  });
+  assert.equal(await read(p), edited);
+  await p.route(api, reply);
+  await p.click('#ai-fix-code');
+  await p.waitForSelector('dialog[open] pre');
+  assert.equal(await p.textContent('dialog pre'), fixed);
+  assert.equal(await read(p), edited);
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#ai-fix-code:enabled');
+  assert.equal(await read(p), edited);
+  await p.click('#ai-fix-code');
+  await p.click('dialog[open] [data-role=ok]');
+  assert.equal(await read(p), fixed);
+  await p.click('#code-undo');
+  assert.equal(await read(p), edited);
+});
+
+test('スケッチでも待っている間の追記を守り、確認した修正だけを適用する', async t => {
+  const p = await open(t, 'drawing.html', 1280, true);
+  if (!await p.isVisible('#ai-box summary')) await p.click('#toggle-sidebar');
+  await p.click('#ai-box summary');
+  await edit(p, 'circle(20, 20, 10)');
+  const edited = 'circle(20, 20, 10)\ncircle(40, 40, 10)';
+  const fixed = 'circle(30, 30, 20)\n';
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const sent = p.waitForRequest('https://generativelanguage.googleapis.com/**');
+  await p.route('https://generativelanguage.googleapis.com/**', async route => {
+    await waiting;
+    await route.fulfill({ json: {
+      candidates: [{ content: { parts: [{ text: '```python\n' + fixed + '```' }] } }],
+    } });
+  });
+  await p.click('#ai-fix-code');
+  await sent;
+  await edit(p, edited);
+  release();
+  await p.waitForFunction(() => !document.getElementById('ai-fix-code').disabled);
+  assert.equal(await read(p), edited);
+  await p.click('#ai-fix-code');
+  await p.waitForSelector('dialog[open] pre');
+  assert.equal(await p.textContent('dialog pre'), fixed);
+  assert.equal(await read(p), edited);
+  await p.click('dialog[open] [data-role=ok]');
+  assert.equal(await read(p), fixed);
+  await p.click('#code-undo');
+  assert.equal(await read(p), edited);
+});
+
+async function send(p, value) {
+  await p.fill('#runtime-input', value);
+  await p.press('#runtime-input', 'Enter');
+}
+async function traceEnd(p) {
+  await p.click('#step-btn');
+  await p.waitForSelector('#step-next');
+  await p.keyboard.press('End');
+}
+
+test('入力待ちからステップに移ると今回の入力だけを使う。入力不足と空の回答を区別する', async t => {
+  const p = await open(t);
+  await edit(p, 'a = input("A?")\nb = input("B?")\nprint(a + b)');
+  await p.click('#run-btn');
+  await send(p, 'old');
+  await send(p, 'value');
+  await p.waitForSelector('#step-inputs.is-visible');
+  await p.click('#run-btn');
+  await send(p, 'X');
+  await p.fill('#runtime-input', 'pending');
+  await traceEnd(p);
+  assert.equal(await p.inputValue('#step-input-values'), 'X');
+  assert.match(await p.textContent('#step-caption'), /2 行目.*2 つ目の入力/);
+  assert.equal(await p.textContent('#output'), 'A?X\nB?');
+  assert.deepEqual(await p.locator('.var-name').allTextContents(), ['a']);
+  await p.click('#step-first');
+  assert.doesNotMatch(await p.textContent('#step-caption'), /足りません/);
+  await p.click('#step-exit');
+  await p.fill('#step-input-values', 'X\nY');
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), 'A?X\nB?Y\nXY\n');
+  await p.click('#step-exit');
+  await p.fill('#step-input-values', '');
+  await p.click('#run-btn');
+  await send(p, 'X');
+  await send(p, '');
+  await p.waitForSelector('#step-inputs.is-visible');
+  await traceEnd(p);
+  assert.equal(await p.textContent('#output'), 'A?X\nB?\nX\n');
+  assert.match(await p.textContent('#step-caption'), /終わりました/);
+  await p.click('#step-exit');
+  await p.click('#run-btn');
+  await p.fill('#runtime-input', '未送信');
+  await p.click('#runtime-stop');
+  await p.waitForSelector('#runtime-input', { state: 'hidden' });
+  assert.equal(await p.inputValue('#runtime-input'), '');
+  await edit(p, 'print(42)');
+  await p.click('#run-btn');
+  await p.waitForSelector('#output:has-text("42")');
+});
+
+test('レッスンでも実行で送った入力をステップで追い、編集後に使い回さない', async t => {
+  const p = await open(t, 'lessons.html');
+  await p.click('#free-coding');
+  await edit(p, 'x = int(input())\nprint(x * 2)');
+  await p.click('#run-btn');
+  await send(p, '7');
+  await p.waitForSelector('#output:has-text("14")');
+  await traceEnd(p);
+  assert.match(await p.textContent('#output'), /\n14\n$/);
+  await edit(p, 'a = input()\nprint("hello", a)');
+  await traceEnd(p);
+  assert.match(await p.textContent('#step-caption'), /1 つ目の入力/);
+  assert.doesNotMatch(await p.textContent('#output'), /hello|7/);
+});
+
+test('追う問題は予想が先。空白では解除せず、間違えても解答は自分で開ける', async t => {
+  const p = await open(t, 'lessons.html#intro#var-trace', 1280, true);
+  await p.waitForSelector('#trace-answer');
+  assert.equal(await p.isVisible('#ai-fix-code'), false);
+  assert.equal(await p.isVisible('#ai-box'), false);
+  assert.match(await p.textContent('#output'), /予想/);
+  await p.fill('#trace-answer', '　 ');
+  await p.click('#check-btn');
+  assert.equal(await p.isDisabled('#step-btn'), true);
+  await p.fill('#trace-answer', '3');
+  await p.press('#trace-answer', 'Enter');
+  await p.waitForSelector('#step-btn:enabled');
+  assert.equal(await p.isVisible('#ai-fix-code'), true);
+  await p.click('#check-btn');
+  assert.equal(await p.isVisible('#hint-text'), true);
+  assert.doesNotMatch(await p.innerText('#check-result'), /正解.*8/);
+  assert.equal(await p.isVisible('#explain-text'), false);
+  await traceEnd(p);
+  assert.equal((await p.textContent('#output')).trim(), '8');
+  await p.click('#check-result summary');
+  assert.match(await p.innerText('#check-result'), /8/);
+  await p.fill('#trace-answer', '8');
+  await p.click('#check-btn');
+  assert.match(await p.textContent('#check-result'), /正解/);
+});
+
+test('スマホで予想して進むと、レッスンの実行行と変数と出力が同時に読める', async t => {
+  const p = await open(t, 'lessons.html#intro#var-trace', 390);
+  await p.fill('#trace-answer', '3');
+  for (const id of ['check-btn', 'step-btn', 'step-next', 'step-next']) await p.tap('#' + id);
+  assert.equal(await p.textContent('.var-card.is-changed .var-now'), '8');
+  for (const selector of ['#stage-python .step-line', '#step-exit', '.var-card.is-changed .var-now', '#output']) {
+    assert.ok(await p.locator(selector).evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= 0 && r.right <= innerWidth + 1;
+    }), selector);
+  }
+  await p.tap('#step-exit');
+  assert.equal(await p.isVisible('#step-next'), false);
+});
+
+test('入門の最初のヒントは着眼点だけを示す', async t => {
+  const p = await open(t, 'lessons.html#intro#input-write');
+  await p.click('#hint-box summary');
+  assert.doesNotMatch(await p.innerText('#hint-text'), /print\(a \+ b\)|a = int/);
+  await p.click('#hint-text button');
+  assert.match(await p.innerText('#hint-text'), /int/);
+});
+
+for (const width of [1280, 390]) {
+  test(`長い反復を行き来しても実行行、変わった値、出力が同時に見える（${width}）`, async t => {
+    const p = await open(t, '', width);
+    const lines = Array.from({ length: 24 }, (_, n) => 'v' + n + ' = ' + n);
+    lines.push('total = 0', 'for i in range(4):', '    if i % 2 == 0:', '        total += i', '    print(total)');
+    await edit(p, lines.join('\n'));
+    await p.click('#step-btn');
+    await p.waitForSelector('#step-next');
+    const jump = index => p.locator('#step-slider').evaluate((s, i) => {
+      s.value = i;
+      s.dispatchEvent(new Event('input'));
+    }, index);
+    await jump(35);
+    assert.equal(await p.textContent('.var-card.is-changed .var-name'), 'total');
+    assert.equal(await p.textContent('.var-card.is-changed .var-now'), '2');
+    for (const selector of ['.step-line', '.var-card.is-changed .var-now', '#step-next', '#output']) {
+      await p.waitForFunction(sel => {
+        const el = document.querySelector(sel);
+        if (!el) return false;
+        const rect = el.getBoundingClientRect();
+        for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+          if (getComputedStyle(node).overflowY === 'visible') continue;
+          const box = node.getBoundingClientRect();
+          if (rect.top < box.top - 1 || rect.bottom > box.bottom + 1) return false;
+        }
+        return rect.top >= 0 && rect.bottom <= innerHeight + 1;
+      }, selector, { timeout: 3500 }).catch(error => {
+        throw new Error(selector + ' が表示範囲に収まりません', { cause: error });
+      });
+    }
+    await p.keyboard.press('ArrowLeft');
+    assert.match(await p.textContent('#step-caption'), /成り立つ/);
+    await p.keyboard.press('ArrowLeft');
+    assert.match(await p.textContent('#step-caption'), /3 回目/);
+    await jump(31);
+    assert.match(await p.textContent('#step-caption'), /成り立たない/);
+    await p.keyboard.press('End');
+    assert.equal(await p.textContent('#output'), '0\n0\n2\n2\n');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  });
+}
+
+test('図の再描画・表記・ブロックでも現在の行を見失わない', async t => {
+  const p = await open(t);
+  await edit(p, 'total = 1\nif total > 0:\n    print(total)');
+  await p.click('#step-btn');
+  await p.click('#step-next');
+  await p.click('[data-stage="panel-flow"][role=tab]');
+  await p.click('#flow-refresh');
+  await p.waitForSelector('#flowchart g.node.step-active:has-text("total")', { timeout: 6000 });
+  await p.click('#flow-ktph');
+  await p.waitForSelector('#flowchart pre .step-active:has-text("もし")', { timeout: 3500 });
+  await p.click('#step-next');
+  assert.match(await p.textContent('#flowchart pre .step-active'), /表示する/);
+  await p.click('[data-stage="panel-blocks"][role=tab]');
+  await p.waitForSelector('.step-block');
+  const codeTab = '[data-stage="panel-code"][role=tab]';
+  const gutter = p.locator('#panel-code .step-line-gutter .CodeMirror-linenumber');
+  await p.click(codeTab);
+  assert.deepEqual(await gutter.allTextContents(), ['3']);
+  for (const [button, number] of [['prev', '2'], ['next', '3']]) {
+    await p.click('[data-stage="panel-flow"][role=tab]');
+    await p.click('#step-' + button);
+    await p.click(codeTab);
+    assert.deepEqual(await gutter.allTextContents(), [number]);
+  }
+});
+
+test('通常実行とステップ実行を交互に使っても配列の値と型を読める', async t => {
+  const p = await open(t, 'lessons.html#kyotsu#bubble-1pass');
+  await p.fill('#trace-answer', '[5, 2, 9, 1, 7]');
+  await p.click('#check-btn');
+  await traceEnd(p);
+  assert.deepEqual(await p.locator('.var-item-value').allTextContents(), ['2', '5', '1', '7', '9']);
+  await p.click('#run-btn');
+  await p.waitForSelector('#output:has-text("Data =")');
+  assert.match(await p.textContent('#output'), /Data = \[2, 5, 1, 7, 9\]/);
+  await traceEnd(p);
+  assert.deepEqual(await p.locator('.var-item-value').allTextContents(), ['2', '5', '1', '7', '9']);
+});

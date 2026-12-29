@@ -7,7 +7,7 @@ import { P5_PYTHON_LIBRARY } from './p5lib.js';
 import { createWorkbench } from './workbench.js';
 import { P5_CALL_BLOCKS, P5_NAME_BLOCKS } from './blockdefs.js';
 import {
-  confirmDialog, toast, initSidebar, initTabs, initMaximize,
+  confirmDialog, confirmCodeReplacement, toast, initSidebar, initTabs, initMaximize,
   takeCodeFromUrl, makeShareUrl, showShareDialog, showFix, bootPython, safeStorage,
   makeEditorFriendly, bindRunShortcut, addTextSizeControl, addCodeZoom, addBlocksZoom, addOutputZoom,
 } from './ui.js';
@@ -32,6 +32,7 @@ def draw():
 `;
 
 let bench = null;
+let editRevision = 0;
 let pyodide = null;
 /** 左側のタブ（コード／ブロック／フローチャート／サンプル） */
 let stageTabs = null;
@@ -681,6 +682,8 @@ async function reviewDrawing() {
 async function improveDrawing() {
   const button = $('ai-fix-code');
   const code = bench.getCode();
+  const revision = editRevision;
+  const valid = () => revision === editRevision && hasApiKey();
   if (!code.trim()) { toast('改善するコードがありません'); return; }
 
   const label = button.textContent;
@@ -693,11 +696,19 @@ async function improveDrawing() {
       + '説明は不要で、コードだけを出力してください。\n\n```python\n' + code + '\n```',
       700
     );
+    if (!valid() || document.querySelector('dialog[open]')) {
+      toast('前のコードへの提案は取り消しました。今のコードはそのままです。');
+      return;
+    }
     const match = response.match(/```[\w+-]*[ \t]*\r?\n([\s\S]*?)```/);
     // コードの形で返ってこなかったら、説明の文をエディタに流しこまない
     if (!match || !match[1].trim()) { toast('AI の返事からコードを取り出せませんでした。もう一度試してください。'); return; }
-    bench.setCode(match[1].trim() + '\n');
-    toast('AI がコードを書き直しました。「元に戻す」で前のコードに戻せます', 3600);
+    const fixed = match[1].trim() + '\n';
+    const ok = await confirmCodeReplacement(fixed);
+    if (!ok || !valid()) return;
+    bench.setCode(fixed);
+    stageTabs?.select('panel-code');
+    toast('修正案に置き換えました。「元に戻す」で戻せます。');
   } catch (error) {
     toast('改善できませんでした: ' + error.message);
   } finally {
@@ -915,6 +926,7 @@ async function init() {
       extraApi: completionApi(),
       onStatus: showSyncState,
     });
+    bench.editor.on('change', () => { editRevision++; });
     makeEditorFriendly(bench.editor, 'Python のスケッチのコード');
     // コードの下に記号ボタンを並べる（キーの場所が分からなくても打てるように）
     attachSymbolBar(bench.editor, $('code-symbols'));

@@ -37,7 +37,9 @@ export function describeStep(steps, index, { error = null, truncated = false } =
   let base = previous;      // 変数を比べる相手
   let callee = null;
 
-  if (previous && afterError) {
+  if (current.needsInput) {
+    doneKind = 'input';
+  } else if (previous && afterError) {
     doneKind = 'error';
     done = steps[lastLine].line;
   } else if (previous && previous.event === 'return' && previous.func !== '<module>' && current.event === 'line') {
@@ -62,7 +64,7 @@ export function describeStep(steps, index, { error = null, truncated = false } =
     const before = base.vars || {};
     const after = current.vars || {};
     for (const name of Object.keys(after).sort()) {
-      if (!(name in before)) changes.push({ name, kind: 'new', after: after[name].repr });
+      if (!Object.hasOwn(before, name)) changes.push({ name, kind: 'new', after: after[name].repr });
       else if (before[name].repr !== after[name].repr) {
         changes.push({ name, kind: 'changed', before: before[name].repr, after: after[name].repr });
       }
@@ -74,7 +76,8 @@ export function describeStep(steps, index, { error = null, truncated = false } =
   const newOutput = previous && output.startsWith(previousOutput) ? output.slice(previousOutput.length) : '';
 
   let nextKind = 'line';
-  if (isEnd) nextKind = error ? 'error' : truncated ? 'truncated' : 'end';
+  if (current.needsInput) nextKind = 'input';
+  else if (isEnd) nextKind = error ? 'error' : truncated ? 'truncated' : 'end';
   else if (afterError) nextKind = 'error';
   else if (current.event === 'return') nextKind = current.func === '<module>' ? 'module-end' : 'return';
 
@@ -88,6 +91,7 @@ export function describeStep(steps, index, { error = null, truncated = false } =
     changes,
     newOutput,
     isEnd,
+    needsInput: current.needsInput,
     error,
     baseVars: base ? base.vars : null,
   };
@@ -104,8 +108,9 @@ function short(text, limit = 24) {
  * @param {HTMLElement} container
  * @param {ReturnType<typeof describeStep>} info
  * @param {(line: number) => string} lineText その行のコード
+ * @param {string} note 図やブロックを見ているときも、コードと同じ説明を出す
  */
-export function renderStepCaption(container, info, lineText) {
+export function renderStepCaption(container, info, lineText, note = '') {
   if (!container) return;
   container.replaceChildren();
 
@@ -145,7 +150,7 @@ export function renderStepCaption(container, info, lineText) {
 
   // いま実行した行と、それで起きたこと
   if (info.doneKind === 'done' && info.done) {
-    row('done', '済', [`${info.done} 行目 `, code(short(lineText(info.done).trim(), 40)), ' を実行しました。', ...effectsOf()]);
+    row('done', '済', [`${info.done} 行目 `, code(short(lineText(info.done).trim(), 40)), note ? '　' + note : ' を実行しました。']);
   } else if (info.doneKind === 'back' && info.done) {
     row('done', '済', [`${info.done} 行目 `, code(short(lineText(info.done).trim(), 40)),
       ` を実行しました（関数 ${info.callee} の結果を使いました）。`, ...effectsOf()]);
@@ -159,13 +164,15 @@ export function renderStepCaption(container, info, lineText) {
   // 次に実行する行
   if (info.nextKind === 'line' && info.next) {
     row('next', '次', [`${info.next} 行目 `, code(short(lineText(info.next).trim(), 40)),
-      info.doneKind ? ' をこれから実行します。' : ' から実行を始めます。']);
+      info.doneKind ? '' : ' から実行を始めます。']);
   } else if (info.nextKind === 'return') {
     row('end', '戻', [`関数 ${info.func} の最後です。呼び出した行にもどります。`]);
   } else if (info.nextKind === 'module-end') {
     row('end', '終', ['最後の行まで実行しました。']);
   } else if (info.nextKind === 'error') {
     row('error', '止', [`エラーで止まりました。${info.error ? `（${short(info.error, 60)}）` : ''}`]);
+  } else if (info.nextKind === 'input') {
+    row('error', '止', [`${info.done} 行目で ${info.needsInput} つ目の入力が足りません。「実行」で入力し直してから、もう一度「ステップ実行」を押してください。`]);
   } else if (info.nextKind === 'truncated') {
     row('end', '止', ['記録できる数の上限に達したので、ここで止めました。']);
   } else if (info.nextKind === 'end') {
@@ -213,7 +220,7 @@ export function renderStepOutput(element, output, newOutput, { before = '', afte
 function appendWithInputs(element, output, from, to, inputSpans) {
   let at = from;
   for (const [start, end] of inputSpans || []) {
-    if (end <= at || start >= to) continue;
+    if (end < at || (end === at && start !== end) || start >= to) continue;
     const s = Math.max(start, at);
     const e = Math.min(end, to);
     if (s > at) element.append(output.slice(at, s));
@@ -379,7 +386,7 @@ function describeInput(text, newOutput) {
   const echo = String(newOutput || '');
   const typed = (echo.startsWith(prompt) ? echo.slice(prompt.length) : echo).replace(/\n$/, '');
   if (typed.includes('\n')) return '';
-  const value = short(typed, 16);
+  const value = typed === '' ? '空文字' : short(typed, 16);
   return prompt ? `「${short(prompt, 16)}」と聞いて ${value} を受け取った` : `キーボードから ${value} を受け取った`;
 }
 
@@ -412,7 +419,7 @@ export function annotateStep(editor, line, text = '') {
  */
 export function variableHistory(steps, index) {
   const order = [];
-  const history = {};
+  const history = Object.create(null);
   const func = (steps[index] || {}).func;
   for (let i = 0; i <= index && i < steps.length; i++) {
     // 関数の中と外で同じ名前があっても混ぜない（今いる関数の分だけ数える）
@@ -461,6 +468,17 @@ export function renderVariables(container, variables, previousVariables, focusNa
     }));
   }
   container.replaceChildren(list);
+  // 並びは変えず、値が変わった行（なければ次に使う変数）まで欄の中だけを動かす。
+  // ページ全体をスクロールすると、狭い画面でコードが隠れてしまう。
+  const target = list.querySelector('.var-card.is-changed') || list.querySelector('.var-card.is-focus');
+  if (!target || !container.clientHeight) return;
+  const item = target.offsetHeight > container.clientHeight
+    ? target.querySelector('.var-item.is-changed, .var-now') || target : target;
+  const top = item.offsetTop;
+  const bottom = top + Math.min(item.offsetHeight, container.clientHeight);
+  if (top < container.scrollTop || bottom > container.scrollTop + container.clientHeight) {
+    container.scrollTop = (top + bottom - container.clientHeight) / 2;
+  }
 }
 
 /** 変数 1 つ分 */

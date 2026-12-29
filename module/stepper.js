@@ -20,7 +20,7 @@ import io, json, sys, time, types
 
 
 class _EasycodeStop(BaseException):
-    """記録の上限に達したので実行を打ち切る合図。
+    """記録の上限または入力不足で実行を打ち切る合図。
 
     BaseException にしているのは、学習者のコードに
     「except Exception:」があっても、そこで止まらずに抜けるため。
@@ -28,7 +28,7 @@ class _EasycodeStop(BaseException):
     pass
 
 
-_EASYCODE_FILE = '<easycode>'
+_EASYCODE_TRACE_FILE = '<easycode>'
 _EASYCODE_MAX_ITEMS = 60
 
 _EASYCODE_TYPE_LABELS = {
@@ -72,7 +72,7 @@ def _easycode_items(value):
     return None
 
 
-def _easycode_describe(value):
+def _easycode_trace_value(value):
     kind = type(value).__name__
     info = {
         'type': kind,
@@ -98,11 +98,11 @@ def _easycode_scope(frame):
     for scope in scopes:
         for name, value in scope.items():
             if _easycode_visible(name, value):
-                variables[name] = _easycode_describe(value)
+                variables[name] = _easycode_trace_value(value)
     return variables
 
 
-def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0):
+def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0, prelude=None):
     values = iter(json.loads(inputs_json))
     out = io.StringIO()
     steps = []
@@ -111,15 +111,13 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0):
     input_spans = []
 
     def fake_input(prompt=''):
+        out.write(str(prompt))
         try:
             value = next(values)
         except StopIteration:
-            # 用意された値が足りない。空文字のまま黙って続けると
-            # 「なぜか変数がからっぽ」という一番わかりにくい形で現れるので、
-            # 足りなかったことを覚えておいて、あとで画面に出す。
+            # 未入力と、空のまま Enter を押した場合を区別する。
             state['missing_input'] = True
-            value = ''
-        out.write(str(prompt))
+            raise _EasycodeStop()
         start = out.tell()
         out.write(str(value))
         input_spans.append([start, out.tell()])
@@ -129,11 +127,11 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0):
     namespace = {'__name__': '__main__', 'input': fake_input}
 
     def tracer(frame, event, arg):
-        if frame.f_code.co_filename != _EASYCODE_FILE:
+        if frame.f_code.co_filename != _EASYCODE_TRACE_FILE:
             return None
         # いちど上限に達したら、実行そのものを打ち切る。
         # ここで止めないと「while True:」のようなコードで画面が固まってしまう。
-        if state['stopped']:
+        if state['stopped'] or state['missing_input']:
             raise _EasycodeStop()
         if event in ('line', 'return'):
             if len(steps) >= max_steps or (time.time() - state['start']) > max_seconds:
@@ -151,7 +149,7 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0):
     error = None
     stdout = sys.stdout
     try:
-        compiled = compile(source, _EASYCODE_FILE, 'exec')
+        compiled = compile(source, _EASYCODE_TRACE_FILE, 'exec')
     except SyntaxError as e:
         return json.dumps({
             'steps': [],
@@ -162,6 +160,9 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0):
     sys.stdout = out
     sys.settrace(tracer)
     try:
+        # 問題が用意した関数や乱数の種は、学習者の行番号に含めない。
+        if prelude:
+            exec(compile(prelude, '<easycode-prelude>', 'exec'), namespace)
         exec(compiled, namespace)
     except _EasycodeStop:
         pass
@@ -174,25 +175,37 @@ def _easycode_trace(source, inputs_json, max_steps, max_seconds=6.0):
     steps.append({
         'line': steps[-1]['line'] if steps else 1,
         'event': 'end',
+        'needsInput': len(input_spans) + 1 if state['missing_input'] else None,
         'func': '<module>',
-        'vars': {k: _easycode_describe(v) for k, v in namespace.items() if _easycode_visible(k, v)},
+        'vars': {k: _easycode_trace_value(v) for k, v in namespace.items() if _easycode_visible(k, v)},
         'output': out.getvalue(),
     })
+
+    if state['missing_input'] and len(steps) > 1:
+        # 関数の中で止まったときも、入力を求めた行の変数を残す。
+        steps[-1]['func'] = steps[-2]['func']
+        steps[-1]['vars'] = steps[-2]['vars']
 
     return json.dumps({'steps': steps, 'error': error, 'truncated': state['stopped'],
                        'missing_input': state['missing_input'], 'input_spans': input_spans})
 `;
 
-let tracerReady = false;
+const tracerReady = new WeakSet();
 
 /**
  * トレーサーを Pyodide に登録する（初回のみ）
  * @param {object} pyodide
  */
 function ensureTracer(pyodide) {
-  if (tracerReady) return;
-  pyodide.runPython(TRACER_SOURCE);
-  tracerReady = true;
+  if (tracerReady.has(pyodide)) return;
+  // 通常実行やスケッチと名前を共有しない。たとえば json = 1 が残っていても記録できる。
+  pyodide.runPython(`
+_ec_trace_scope = {}
+exec(${JSON.stringify(TRACER_SOURCE)}, _ec_trace_scope)
+_easycode_trace = _ec_trace_scope['_easycode_trace']
+del _ec_trace_scope
+`);
+  tracerReady.add(pyodide);
 }
 
 /**
@@ -200,13 +213,14 @@ function ensureTracer(pyodide) {
  * @param {object} pyodide Pyodide インスタンス
  * @param {string} code Python のソースコード
  * @param {string[]} inputs input() が使う値（上から順に使われる）
+ * @param {{prelude?: string|null, maxSteps?: number}} [options] 教材に含まれる準備と記録数
  * @returns {Promise<{steps: object[], error: string|null, truncated: boolean}>}
  */
-export async function recordTrace(pyodide, code, inputs = []) {
+export async function recordTrace(pyodide, code, inputs = [], { prelude = null, maxSteps = MAX_STEPS } = {}) {
   ensureTracer(pyodide);
   const trace = pyodide.globals.get('_easycode_trace');
   try {
-    return JSON.parse(trace(code, JSON.stringify(inputs), MAX_STEPS, MAX_SECONDS));
+    return JSON.parse(trace(code, JSON.stringify(inputs), maxSteps, MAX_SECONDS, prelude));
   } finally {
     if (trace && trace.destroy) trace.destroy();
   }
@@ -257,8 +271,9 @@ export function namesInLine(lineText) {
   if (!lineText) return names;
   // 文字列の中身は見ない
   const withoutStrings = lineText.replace(/(['"])(?:\\.|(?!\1)[^\\])*\1/g, ' ');
-  for (const match of withoutStrings.matchAll(/[A-Za-z_]\w*/g)) {
-    names.add(match[0]);
+  // 日本語の名前も拾い、コメントは除く。Python は識別子を NFKC で扱う。
+  for (const match of withoutStrings.split('#', 1)[0].matchAll(/[\p{ID_Start}_]\p{ID_Continue}*/gu)) {
+    names.add(match[0].normalize('NFKC'));
   }
   return names;
 }

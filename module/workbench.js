@@ -11,7 +11,7 @@
 import { toKtph } from './ktph.js';
 import { SKETCH_NAMES } from './humanize.js';
 import { pythonToMermaid } from './flowchart.js';
-import { renderFlowchart as drawFlowchart, fitFlowchart as fitFlowSvg, saveFlowchartPng } from './flowview.js';
+import { renderFlowchart as drawFlowchart, fitFlowchart as fitFlowSvg, highlightFlowLine as markFlow, saveFlowchartPng } from './flowview.js';
 import { pythonToBlocks } from './py2blocks.js';
 import { defineBlocks, buildToolbox } from './blockdefs.js';
 import { autoIndent, formatCode } from './pyformat.js';
@@ -30,7 +30,14 @@ function renderExamNotation(container, code, sketch) {
   box.className = 'console';
   box.style.margin = '0';
   box.style.width = '100%';
-  box.textContent = text || 'コードを書くと、ここに共通テストの表記で出ます';
+  if (!text) box.textContent = 'コードを書くと、ここに共通テストの表記で出ます';
+  else text.split('\n').forEach((line, index) => {
+    const span = document.createElement('span');
+    span.dataset.line = String(index + 1);
+    span.textContent = line;
+    if (index) box.append('\n');
+    box.append(span);
+  });
   container.appendChild(box);
 
   // 絵を描く命令は共通テストの表記に無い。この画面で決めた書き方だと、はっきり伝える。
@@ -86,6 +93,7 @@ export function createWorkbench(options) {
   let syncedCode = '';      // コードとブロックが一致していると確認済みの内容
   let lastDefinition = '';  // 直近に描いたフローチャートの定義
   let lineByNode = {};
+  let activeFlowLine = null;
   let renderCount = 0;
   let stepLineHandle = null;
   // フローチャートの書き方（やさしい日本語 / コードのまま）
@@ -410,13 +418,19 @@ export function createWorkbench(options) {
       lastDefinition = '';
       lineByNode = {};
       renderExamNotation(container, editor.getValue(), drawing);
+      highlightFlowLine(activeFlowLine);
       return;
     }
 
     // 図が同じなら描き直さない（ここが一番重い処理）。
     // 中身の判定だけ先にして、描くのは flowview.js にまかせる。
     const preview = pythonToMermaid(editor.getValue(), { japanese: flowJapanese, sketch: drawing });
-    if (!force && preview.definition && preview.definition === lastDefinition) return;
+    if (!force && preview.definition && preview.definition === lastDefinition) {
+      // 空行を足しただけでも、図とコードの行番号の対応は変わる。
+      lineByNode = preview.lineByNode;
+      highlightFlowLine(activeFlowLine);
+      return;
+    }
     lastDefinition = preview.definition || '';
 
     const result = await drawFlowchart(container, editor.getValue(), {
@@ -427,6 +441,7 @@ export function createWorkbench(options) {
     });
     if (showingExam || (preview.definition || '') !== lastDefinition) return;
     lineByNode = result.lineByNode || {};
+    highlightFlowLine(activeFlowLine);
     if (!preview.definition) lastDefinition = '';
   }
 
@@ -622,28 +637,8 @@ export function createWorkbench(options) {
 
   /** フローチャートの現在位置を光らせる */
   function highlightFlowLine(line) {
-    const container = document.getElementById(flowchartId);
-    if (!container) return;
-    container.querySelectorAll('g.node.step-active').forEach(n => n.classList.remove('step-active'));
-    if (!line) return;
-
-    let active = null;
-    for (const node of container.querySelectorAll('g.node')) {
-      const match = /-(n\d+)-/.exec(node.id || '');
-      if (match && lineByNode[match[1]] === line) {
-        node.classList.add('step-active');
-        active = active || node;
-      }
-    }
-
-    if (active && container.parentElement) {
-      const scroller = container.parentElement;
-      const nodeBox = active.getBoundingClientRect();
-      const box = scroller.getBoundingClientRect();
-      if (nodeBox.top < box.top || nodeBox.bottom > box.bottom) {
-        scroller.scrollTop += nodeBox.top - box.top - box.height / 2 + nodeBox.height / 2;
-      }
-    }
+    activeFlowLine = line;
+    markFlow(document.getElementById(flowchartId), lineByNode, line);
   }
 
   /* ---------- 読み込み ---------- */

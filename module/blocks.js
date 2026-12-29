@@ -15,7 +15,7 @@ import {
   takeCodeFromUrl, makeShareUrl, showShareDialog, showFix, safeStorage, bootPython,
   makeEditorFriendly, bindRunShortcut, addTextSizeControl, addCodeZoom, addBlocksZoom, addOutputZoom,
 } from './ui.js';
-import { appendTypedInput } from './lessons-run.js';
+import { appendTypedInput, inputLines } from './lessons-run.js';
 import { addHalfWidthControl } from './halfwidth.js';
 import { addTipsLinks } from './tipslinks.js';
 import { runUserCode, needsInput, explainError, suggestFix } from './pyrun.js';
@@ -85,6 +85,10 @@ function setupRuntimeInput() {
   };
 
   $('runtime-input-submit').addEventListener('click', send);
+  $('runtime-stop').addEventListener('click', async () => {
+    if (cancelInputWait()) await currentRun;
+    $('run-btn').focus({ preventScroll: true });
+  });
   input.addEventListener('keypress', (e) => { if (e.key === 'Enter' && !e.isComposing) send(); });
 }
 
@@ -163,6 +167,7 @@ async function runCodeOnce() {
   inputCallback = null;
   runCancelled = false;
   typedInputs.length = 0;
+  if (!manualStepInputs) $('step-input-values').value = '';
   button.disabled = true;
 
   try {
@@ -194,7 +199,7 @@ async function runCodeOnce() {
     inputCallback = null;
     // 実行で打った値を、ステップ実行の欄に写しておく（打ち直さなくてよい）
     const box = $('step-input-values');
-    if (!runCancelled && typedInputs.length && !manualStepInputs) box.value = typedInputs.join('\n');
+    if (!manualStepInputs) box.value = typedInputs.join('\n');
     updateStepInputs();
   }
 }
@@ -251,7 +256,8 @@ function updateStepInputs() {
   const asking = $('runtime-input-container').style.display === 'flex';
   const needed = needsInput(pyodide, bench.getCode()) && !asking;
   $('step-inputs').classList.toggle('is-visible', needed);
-  $('input-source').textContent = manualStepInputs ? '手入力' : $('step-input-values').value ? '直前の実行から' : '';
+  $('input-source').textContent = manualStepInputs ? '手入力'
+    : typedInputs.length ? `直前の実行から（${typedInputs.length} 件）` : '';
 }
 
 /** ステップ実行を始める */
@@ -267,12 +273,12 @@ async function startStepMode() {
     return;
   }
 
-  const inputs = $('step-input-values').value.split('\n');
-  while (inputs.length && inputs[inputs.length - 1] === '') inputs.pop();
+  // 実行で送った空文字も 1 回の入力。欄の文字列からは復元できない。
+  const inputs = manualStepInputs ? inputLines($('step-input-values').value) : typedInputs;
 
   // ステップ実行は「先に最後まで走らせて記録する」しくみなので、
   // 途中で入力を聞くことができない。input() の値はこの欄に先に書いてもらう。
-  // 書かずに始めると空文字で進んでしまい、最も分かりにくいつまずきになる。
+  // 何も用意されていなければ、先に入力欄を案内する。
   if (needsInput(pyodide, code) && inputs.length === 0) {
     updateStepInputs();
     const box = $('step-input-values');
@@ -303,8 +309,6 @@ async function startStepMode() {
     step.inputSpans = trace.input_spans || [];
     step.truncated = trace.truncated;
 
-    step.missingInput = Boolean(trace.missing_input);
-
     // ステップ実行の間は2画面にする（終わったら元の分け方に戻す）
     maximize.reset();
     layoutBeforeStep = layout;
@@ -326,9 +330,10 @@ async function startStepMode() {
     showStep(0);
     // ← → で進めるように、キーを受け取れるボタンへフォーカスを移す。
     // （エディタにフォーカスが残っていると、矢印キーはカーソル移動になってしまう）
-    $('step-next').focus();
+    $('step-next').focus({ preventScroll: true });
     $('trace-source').textContent = needsInput(pyodide, code)
       ? (manualStepInputs ? '手入力した値で実行' : '直前の入力で実行') : 'ステップ実行';
+    if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'end' });
   } catch (error) {
     console.error('ステップ実行に失敗:', error);
     output.textContent = 'ステップ実行に失敗しました: ' + error.message;
@@ -369,7 +374,6 @@ function showStep(index) {
   if (!step.active) return;
   step.index = Math.max(0, Math.min(index, step.list.length - 1));
   const current = step.list[step.index];
-  const previous = step.list[step.index - 1];
   const isLast = step.index === step.list.length - 1;
 
   $('step-label').textContent = `${step.index + 1} / ${step.list.length}`;
@@ -379,26 +383,22 @@ function showStep(index) {
   $('step-next').disabled = isLast;
 
   const info = describeStep(step.list, step.index, { error: step.error, truncated: step.truncated });
-  // 値が足りないと、input() は空文字のまま進む。
-  // 「なぜか変数がからっぽ」に見えるので、理由を出力と同時に見せる。
-  const before = step.missingInput
-    ? '入力の値が足りませんでした。足りない分は空文字で進んでいます。\n'
-      + '   「終了」を押して入力欄に値を書き足し、もう一度「ステップ実行」を押してください。\n\n'
-    : '';
   let after = '';
   if (isLast) {
     if (step.error) after += `\nエラー: ${step.error}`;
     if (step.truncated) after += '\n（記録できる回数の上限に達したため、記録を途中で止めました）';
   }
-  renderStepOutput($('output'), current.output || '', info.newOutput, { before, after, inputSpans: step.inputSpans });
-  renderStepCaption($('step-caption'), info, (n) => bench.editor.getLine(n - 1) || '');
+  renderStepOutput($('output'), current.output || '', info.newOutput, { after, inputSpans: step.inputSpans });
+  const getLine = n => bench.editor.getLine(n - 1);
+  const note = explainLine(step.list, step.index, info, getLine);
+  renderStepCaption($('step-caption'), info, n => getLine(n) || '', note);
 
   const line = info.next;
   const lineText = line ? bench.editor.getLine(line - 1) : '';
   const { order, history } = variableHistory(step.list, step.index);
   renderVariables($('step-vars'), current.vars, info.baseVars, namesInLine(lineText), { order, history });
   // 今実行した行の後ろに、その行がしたことを書く。次に動く行のまとまりには罫を引く
-  annotateStep(bench.editor, info.done, explainLine(step.list, step.index, info, (n) => bench.editor.getLine(n - 1) || ''));
+  annotateStep(bench.editor, info.done, note);
   showBlockAt(bench.editor, line || info.done, { busyLine: info.done });
 
   // コードには「今実行した行」と「次に実行する行」を、フローチャートとブロックには次の行を光らせる。
@@ -406,6 +406,7 @@ function showStep(index) {
   markStepLines(bench.editor, { done: info.doneKind === 'call' ? null : info.done, next: line });
   bench.highlightFlowLine(line);
   bench.highlightBlockLine(line);
+  $('output').scrollTop = $('output').scrollHeight;
 }
 
 /* ============================================================
@@ -442,6 +443,7 @@ function setLayout(next, remember = true) {
 function setupControls() {
   $('step-input-values').addEventListener('input', event => {
     manualStepInputs = event.target.value !== '';
+    typedInputs.length = 0;
     updateStepInputs();
   });
   $('run-btn').addEventListener('click', runCode);
@@ -464,6 +466,7 @@ function setupControls() {
     exitStepMode();
     $('step-input-values').value = '';
     manualStepInputs = false;
+    typedInputs.length = 0;
     $('runtime-input').value = '';
     showFix(null);
     // 消す前のコードを控えておき、通知の「元に戻す」で戻せるようにする
@@ -636,7 +639,11 @@ async function init() {
       if (!late) return;
       bench.loadShared(late);
     });
-    bench.editor.on('change', updateStepInputs);
+    bench.editor.on('change', () => {
+      typedInputs.length = 0;
+      if (!manualStepInputs) $('step-input-values').value = '';
+      updateStepInputs();
+    });
     // 入力待ちのままコードを書き換えたら、古いコードの実行は止める（入力欄が出たまま残らないように）
     bench.editor.on('change', () => {
       if (step.active) exitStepMode();
@@ -663,6 +670,16 @@ async function init() {
           panel.classList.toggle('is-stage', panel.id === stage);
         });
         bench.refreshLayout();
+        if (step.active && !$('step-panel').hidden) {
+          if (stage === 'panel-flow') bench.renderFlowchart();
+          if (stage === 'panel-code') {
+            // 非表示中に進めた分の行番号も、タブを開いた時点で更新する。
+            bench.editor.refresh();
+            showStep(step.index);
+          } else {
+            requestAnimationFrame(() => showStep(step.index));
+          }
+        }
       },
     });
 

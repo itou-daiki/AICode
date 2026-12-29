@@ -215,15 +215,26 @@ function scrollToTop(container) {
  */
 export function highlightFlowLine(container, lineByNode, line) {
   if (!container) return;
-  for (const node of container.querySelectorAll('g.node.step-active')) {
+  for (const node of container.querySelectorAll('.step-active')) {
     node.classList.remove('step-active');
   }
   if (!line) return;
 
-  for (const [nodeId, nodeLine] of Object.entries(lineByNode || {})) {
-    if (nodeLine !== line) continue;
-    const node = container.querySelector(`g.node[id*="${nodeId}"]`);
-    if (node) node.classList.add('step-active');
+  const notation = container.querySelector(`pre [data-line="${line}"]`);
+  if (notation) notation.classList.add('step-active');
+  for (const node of container.querySelectorAll('g.node')) {
+    const match = /-(n\d+)-/.exec(node.id || '');
+    if (match && lineByNode?.[match[1]] === line) node.classList.add('step-active');
+  }
+
+  const active = container.querySelector('.step-active');
+  const scroller = container.parentElement;
+  if (active && scroller) {
+    const node = active.getBoundingClientRect();
+    const box = scroller.getBoundingClientRect();
+    if (node.top < box.top || node.bottom > box.bottom) {
+      scroller.scrollTop += node.top - box.top - (box.height - node.height) / 2;
+    }
   }
 }
 

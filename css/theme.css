@@ -1058,6 +1058,13 @@ dialog.dialog {
 dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
 .dialog-body { padding: var(--sp-5) var(--sp-5) var(--sp-3); }
 .dialog-body h3 { font-size: var(--text-lg); }
+.dialog-body pre {
+  max-height: 40vh;
+  overflow: auto;
+  padding: var(--sp-2);
+  background: var(--c-paper-2);
+  font: var(--text-base)/1.6 var(--font-mono);
+}
 .dialog-body p { margin: 0; color: var(--c-ink-2); font-size: var(--text-base); white-space: pre-wrap; }
 .dialog-actions {
   display: flex;
@@ -1137,8 +1144,13 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
 .step-output-empty { color: var(--c-ink-3); }
 
 /* ステップ実行の変数一覧 */
-.var-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+.var-list { position: relative; display: flex; flex-direction: column; gap: var(--sp-1); }
 .var-card {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--sp-3);
+  overflow-wrap: anywhere;
   padding: var(--sp-2);
   border: 1px solid var(--c-rule);
   border-radius: 0;
@@ -1164,7 +1176,8 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
   color: var(--c-mark-deep);
 }
 .var-old { color: var(--c-ink-3); }
-.var-head { display: flex; align-items: center; gap: var(--sp-2); }
+.var-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
+.var-items, .var-trail { flex-basis: 100%; }
 .var-name { font-family: var(--font-mono); font-size: var(--text-base); font-weight: 700; }
 .var-type {
   padding: 0.05em 0.5em;
@@ -1178,7 +1191,7 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
 /* 型は名前がそのまま書いてある。色で言い直さない（青 1 色を守る） */
 
 .var-value {
-  margin-top: 0.3em;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   color: var(--c-ink);

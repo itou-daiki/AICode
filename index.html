@@ -102,6 +102,11 @@
     #flowchart svg { max-width: 100%; height: auto; }
     /* 共通テスト表記を出しているときは、表記の下に説明を並べる（横に並ぶと表記が細くなる） */
     #flowchart:has(> pre) { flex-direction: column; align-items: stretch; gap: var(--sp-2); }
+    #flowchart pre .step-active {
+      background: var(--c-mark-faint);
+      box-shadow: inset 0 -2px 0 var(--c-mark);
+      font-weight: 700;
+    }
     #flowchart g.node.step-active > :is(rect, polygon, circle, ellipse, path) {
       stroke: var(--c-mark) !important;
       stroke-width: 3px !important;
@@ -122,15 +127,22 @@
     .step-guide { padding: var(--sp-1) var(--sp-2); background: var(--c-mark-faint); }
     .step-guide strong, #input-source { color: var(--c-mark-deep); font-weight: 700; }
     #step-inputs label { margin-bottom: var(--sp-1); }
-    body.step-mode #step-inputs { display: none; }
-    body.step-mode #output { min-height: 5em; }
+    body.step-mode #step-inputs, body.step-mode #output-clear { display: none; }
+    body.step-mode #output-body { overflow-y: auto; }
+    body.step-mode #step-panel { display: flex; flex-direction: column; flex-shrink: 1; }
+    body.step-mode #output { flex: 1 0 4.5em; height: auto; padding-block: var(--sp-2); }
+    body.step-mode #step-vars { min-height: 5em; }
+    body.step-mode #panel-code .CodeMirror { font-size: var(--text-base); }
     body.step-mode .step-caption { font-size: var(--text-base); }
     @media (max-width: 600px) {
       .step-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .step-bar .btn { padding-inline: 0; min-height: 36px; }
       #step-slider { grid-row: 2; grid-column: 1 / 4; width: 100%; }
       #step-label { grid-row: 2; grid-column: 4; justify-self: center; font-size: var(--text-sm); }
-      body.step-mode #step-vars { max-height: 16vh; }
+      body.step-mode #step-vars { max-height: 13vh; }
+      body.step-mode #code-format { display: none; }
+      body.step-mode #step-chip, body.step-mode #code-symbols, body.step-mode .step-note { display: none; }
+      body.step-mode .step-caption { line-height: 1.4; }
     }
     #step-vars { max-height: 40vh; overflow: auto; padding: 0 var(--sp-2) var(--sp-2); }
     #step-vars table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
@@ -198,6 +210,9 @@
         grid-template-columns: 1fr;
         grid-template-rows: auto clamp(460px, 60vh, 620px) clamp(340px, 50vh, 520px);
         grid-template-areas: "tabs" "stage" "output";
+      }
+      body.layout-2.step-mode:not(.has-max) #workspace {
+        grid-template-rows: auto clamp(260px, 34dvh, 440px) max(466px, 56dvh);
       }
       /* 拡大したときは、狭い画面でも画面いっぱいに広げる */
       body.has-max #workspace {
@@ -397,6 +412,7 @@
             <label for="runtime-input" id="runtime-input-label">値を入力</label>
             <input type="text" id="runtime-input" placeholder="ここに打って Enter">
             <button id="runtime-input-submit" class="btn btn-mark btn-sm">送信</button>
+            <button id="runtime-stop" class="btn btn-quiet btn-sm">中止</button>
           </div>
         </div>
       </section>

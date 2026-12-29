@@ -12,7 +12,7 @@ import { P5_PYTHON_LIBRARY } from '../module/p5lib.js';
 import { runUserCode, suggestFix } from '../module/pyrun.js';
 import { toKtph } from '../module/ktph.js';
 import { loadIndex, loadCourse, loadMockSet, findByRef, fillBlanks, correctPicks, problemRef } from '../module/lessons-data.js';
-import { runProgram, runTests, traceGroundTruth, inputLines } from '../module/lessons-run.js';
+import { runProgram, runTests, traceGroundTruth, inputLines, recordLessonTrace } from '../module/lessons-run.js';
 import { sameOutput, sameAnswer, gradeTests } from '../module/grade.js';
 import { recordTrace, changedVariables, changedItems, namesInLine } from '../module/stepper.js';
 import { makeShareUrl, takeCodeFromUrl } from '../module/ui.js';
@@ -315,9 +315,11 @@ print(info)
   const changedKeys = changedItems({ items: [['0', '80']] }, { items: [['0', '80'], ['1', '92']] });
   check('ステップ: 増えた要素が分かる', changedKeys.has('1') && !changedKeys.has('0'));
 
-  const names = namesInLine('total = total + s  # "コメントの中の x" は数えない');
+  const names = namesInLine('total = total + s  # コメントの中の x は数えない');
   check('ステップ: 行の中の名前が拾える', names.has('total') && names.has('s'));
-  check('ステップ: 文字列の中は拾わない', !names.has('コメントの中の'));
+  check('ステップ: コメント中の名前は拾わない', !names.has('x'));
+  const shown = namesInLine('print("#a", 合計, "回数")');
+  check('ステップ: 日本語の変数を拾い、文字列は含めない', shown.has('合計') && !shown.has('回数') && !shown.has('a'));
 
   // エラーで止まるコードも記録できること
   const broken = await recordTrace(pyodide, 'x = 1\nprint(y)\n', []);
@@ -334,6 +336,14 @@ print(info)
   const withInput = await recordTrace(pyodide, 'name = input("名前は？")\nprint(name)\n', ['はなこ']);
   equal('ステップ: 入力を使える', withInput.steps[withInput.steps.length - 1].output.trim(),
     '名前は？はなこ\nはなこ');
+
+  const missing = await recordTrace(pyodide, 'x = int(input())\ny = int(input())\nprint(x+y)', ['0']);
+  equal('ステップ: 足りない入力で ValueError にしない', missing.error, null);
+  equal('ステップ: 何回目の入力で止まったか', missing.steps.at(-1).needsInput, 2);
+  equal('ステップ: 入力待ちの行を残す', missing.steps.at(-1).line, 2);
+  equal('ステップ: 入力済みの 0 を残す', missing.steps.at(-1).vars.x.repr, '0');
+  const empty = await recordTrace(pyodide, 's = input()\nprint(len(s))', ['']);
+  equal('ステップ: 空文字は入力済み', empty.steps.at(-1).output, '\n0\n');
 
   // 終わらないループでも止まること
   const endless = await recordTrace(pyodide, 'while True:\n    x = 1\n', []);
@@ -1174,6 +1184,12 @@ async function testLessonContent() {
 
         if (problem.type === 'trace') {
           const truth = await traceGroundTruth(pyodide, problem);
+          const trace = await recordLessonTrace(pyodide, problem, problem.program);
+          check(`レッスン: ${ref} を最後まで追える`, !trace.truncated && !trace.error && !trace.missing_input,
+            String(trace.error || '入力不足または記録の上限'));
+          if (!problem.input) {
+            equal(`レッスン: ${ref} のステップと通常実行の出力`, trace.steps.at(-1)?.output, truth.output);
+          }
           check(`レッスン: ${ref} が動く`, !truth.error,
             `\n  ${truth.error ? truth.error.type + ': ' + truth.error.message : ''}`);
           const want = Array.isArray(problem.choices)
@@ -1184,6 +1200,12 @@ async function testLessonContent() {
 
         if (problem.type === 'blank') {
           const filled = fillBlanks(problem.program, problem.blanks, correctPicks(problem));
+          const trace = await recordLessonTrace(pyodide, problem, filled);
+          check(`レッスン: ${ref} を埋めて最後まで追える`, !trace.truncated && !trace.error && !trace.missing_input,
+            String(trace.error || '入力不足または記録の上限'));
+          if (!problem.input) {
+            check(`レッスン: ${ref} のステップの出力`, sameOutput(trace.steps.at(-1)?.output, problem.expectedOutput));
+          }
           const run = await runProgram(pyodide, {
             code: filled, prelude, inputs: problem.input, seconds: 6,
           });

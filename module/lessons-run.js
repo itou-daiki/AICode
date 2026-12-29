@@ -8,6 +8,7 @@
 // どちらも同じ pyrun.js を通すので、エラーの行番号は学習者のコードと 1 対 1 のまま。
 
 import { runUserCode } from './pyrun.js';
+import { MAX_STEPS, recordTrace } from './stepper.js';
 
 /**
  * 台本の入力（決めた値を上から順に返す）
@@ -69,6 +70,17 @@ export function inputLines(input) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
   return lines;
+}
+
+/** 通常実行と同じ問題の準備・入力を使い、コードの行番号はそのままにする。 */
+export function recordLessonTrace(pyodide, problem, code, typed = []) {
+  const inputs = problem.input ? inputLines(problem.input) : typed;
+  // サイコロを 1000 回振る例は 4000 ステップを超える。編集後は通常の上限に戻す。
+  const example = problem.type === 'trace' && code === problem.program;
+  return recordTrace(pyodide, code, inputs, {
+    prelude: problem.prelude || null,
+    maxSteps: example ? 5000 : MAX_STEPS,
+  });
 }
 
 /**

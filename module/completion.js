@@ -39,6 +39,7 @@ export class CodeCompletionEngine {
     this.completionMode = options.mode || COMPLETION_CONFIG.DEFAULT_MODE;
     this.debounceTimer = null;
     this.aiTimer = null;
+    this.aiRequest = 0;
 
     this.items = [];
     this.replaceLength = 0;
@@ -87,6 +88,10 @@ export class CodeCompletionEngine {
   }
 
   bindEditor() {
+    this.editor.on('change', () => {
+      this.aiRequest++;
+      this.hideInline();
+    });
     this.editor.on('inputRead', (cm, change) => {
       if (this.completionMode === 'none') return;
       // 日本語入力の変換中は出さない（変換が終わったら compositionend で探す）
@@ -374,6 +379,7 @@ export class CodeCompletionEngine {
   }
 
   dismiss() {
+    this.aiRequest++;
     this.hidePopup();
     this.hideInline();
     clearTimeout(this.debounceTimer);
@@ -387,6 +393,7 @@ export class CodeCompletionEngine {
    * 補完の本体はローカル解析なので、これは無くても困らない上乗せ機能。
    */
   scheduleAiHint(beforeCursor, cursor) {
+    const request = ++this.aiRequest;
     clearTimeout(this.aiTimer);
     if (Date.now() < aiBlockedUntil) return;
     if (!hasApiKey()) return;
@@ -396,7 +403,7 @@ export class CodeCompletionEngine {
     this.aiTimer = setTimeout(async () => {
       try {
         // ローカル候補を表示できているなら、AIで上書きしない
-        if (this.inlineText || this.popup.style.display === 'block') return;
+        if (request !== this.aiRequest || this.inlineText || this.popup.style.display === 'block') return;
 
         const code = this.editor.getValue();
         const prompt = `次のPythonコードで、カーソル位置（|）に続く1行を提案してください。
@@ -413,7 +420,8 @@ ${beforeCursor}|`;
           .split('\n')[0]
           .trim();
 
-        if (!suggestion) return;
+        if (!suggestion || request !== this.aiRequest || !hasApiKey()) return;
+        if (this.inlineText || this.popup.style.display === 'block' || !this.editor.hasFocus()) return;
         // 入力位置が変わっていたら出さない
         const now = this.editor.getCursor();
         if (now.line !== cursor.line || now.ch !== cursor.ch) return;

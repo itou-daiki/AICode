@@ -12,7 +12,7 @@
 import { CodeCompletionEngine } from './completion.js';
 import { autoIndent, formatCode } from './pyformat.js';
 import {
-  initSidebar, initTabs, initMaximize, toast, confirmDialog, debounce, showFix, bootPython,
+  initSidebar, initTabs, initMaximize, toast, confirmDialog, confirmCodeReplacement, debounce, showFix, bootPython,
   makeEditorFriendly, bindRunShortcut, addTextSizeControl, safeStorage, addCodeZoom, addOutputZoom,
 } from './ui.js';
 import { EDITOR_CONFIG } from './config.js';
@@ -23,10 +23,10 @@ import { defineKtphMode } from './ktph-mode.js';
 import { renderFlowchart, fitFlowchart, highlightFlowLine } from './flowview.js';
 import { explainError, suggestFix } from './pyrun.js';
 import {
-  runProgram, runTests, traceGroundTruth, createInteractiveInput, createScriptedInput, inputLines,
+  runProgram, runTests, recordLessonTrace, createInteractiveInput, createScriptedInput, inputLines,
   appendTypedInput,
 } from './lessons-run.js';
-import { gradeTrace, gradeBlanks, gradeTests, scoreMock, sameOutput } from './grade.js';
+import { gradeTrace, gradeBlanks, gradeTests, scoreMock, sameOutput, normalizeAnswer } from './grade.js';
 import {
   loadIndex, loadCourse, loadMockSet, findByRef, findBlankKeys, fillBlanks, correctPicks, problemRef, choiceOrder,
 } from './lessons-data.js';
@@ -34,7 +34,7 @@ import {
   markSolved, markTried, isSolved, saveDraft, getDraft, isDraftStale, clearDraft, rememberLast, lastOpened,
   recordMock, bestMock, clearProgress, exportProgress, importProgress, needsReview,
 } from './lessons-progress.js';
-import { recordTrace, namesInLine } from './stepper.js';
+import { namesInLine } from './stepper.js';
 import {
   describeStep, renderStepCaption, renderStepOutput, markStepLines, renderVariables,
   explainLine, annotateStep, variableHistory,
@@ -68,6 +68,7 @@ let mockSets = [];
 
 /** 今開いている問題 */
 let current = null;
+let editRevision = 0;
 /** trace 問題で「答え合わせ」を一度でも押したか（押すまで実行できない） */
 let answered = false;
 /** 今の選択・記入 */
@@ -80,6 +81,7 @@ let mock = null;
 
 /** 入力欄の受けわたし */
 const inputState = { waiting: false, resolve: null, reject: null };
+const lessonInputs = [];
 /** 入力待ちのまま止めたか（止めたときは、エラーの説明を出さない） */
 let runCancelled = false;
 /** 今動いている実行（止めたあと、終わるのを待ってから次のことをする） */
@@ -221,7 +223,10 @@ const syncViews = debounce(() => {
   }
 
   if (tabs && tabs.current() === 'flow') {
-    renderFlowchart($('flowchart'), code).then((result) => { flowLines = result.lineByNode; });
+    renderFlowchart($('flowchart'), code).then((result) => {
+      flowLines = result.lineByNode;
+      if (step.active && tabs.current() === 'flow') highlightFlowLine($('flowchart'), flowLines, step.next);
+    });
   }
 }, 250);
 
@@ -494,14 +499,16 @@ function renderProblem(problem) {
   $('review').textContent = '';
 
   // ボタンの見せ方
-  $('check-btn').style.display = problem.type === 'read' ? 'none' : '';
+  $('check-btn').style.display = problem.type === 'read' || problem.courseId === 'free' ? 'none' : '';
   if (mock) { setIconLabel($('check-btn'), 'next', '記録して次へ'); }
   else { setIconLabel($('check-btn'), 'check', '答え合わせ'); }
   // 模試では、分からない問題を飛ばせる（間違いとして数える）
   $('skip-btn').style.display = mock && problem.type !== 'read' ? '' : 'none';
   updateRunAvailability();
 
-  $('output').textContent = '「実行」で動かせます';
+  $('output').textContent = problem.type === 'trace'
+    ? (mock ? '予想を入力して「記録して次へ」を押してください。' : 'まず予想を答えて「答え合わせ」。そのあと「ステップ実行」で確かめられます。')
+    : '「実行」で動かせます';
   $('runtime-input-container').style.display = 'none';
 }
 
@@ -610,7 +617,7 @@ function renderAnswerArea(problem) {
       input.type = 'text';
       input.id = 'trace-answer';
       input.placeholder = '答えを書く';
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') checkCurrent(); });
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) checkCurrent(); });
       row.appendChild(input);
       area.appendChild(row);
     }
@@ -707,6 +714,7 @@ async function stopWaitingRun() {
   inputState.resolve = null;
   inputState.reject = null;
   $('runtime-input-container').style.display = 'none';
+  $('runtime-input').value = '';
   if (reject) reject(new Error('入力を待たずに止めました'));
   if (currentRun) await currentRun.catch(() => {});
 }
@@ -746,6 +754,8 @@ async function runCurrent() {
 }
 
 async function runCurrentOnce() {
+  exitStepMode();
+  lessonInputs.length = 0;
 
   if (current.type === 'blank') {
     const missing = (current.blanks || []).filter(b => picks[b.key] === undefined).map(b => b.key);
@@ -862,17 +872,19 @@ async function checkCurrent() {
     const given = choices
       ? picks.choice
       : ($('trace-answer') ? $('trace-answer').value : '');
-    if (given === undefined || given === '') {
+    if (given === undefined || normalizeAnswer(given) === '') {
       showNote('check-result', 'warn', '答えを書いてから押してください。');
       return;
     }
     answered = true;
+    showAiControls();
     updateRunAvailability();
+    if (!mock && !step.active) $('output').textContent = '「ステップ実行」で、どの行で値が変わったか確かめましょう。';
 
     const result = gradeTrace(current, given);
     finishAnswer(ref, result.ok,
       result.ok ? '正解です。' :
-        '違います。「実行」で実際に動かして、どこが違うか確かめてください。',
+        'もう一度考えてみましょう。「ステップ実行」で変数と出力を追えます。',
       { given: choices ? String(current.choices[given] ?? '') : String(given), expected: result.expected });
     return;
   }
@@ -992,12 +1004,17 @@ function finishAnswer(ref, ok, message, detail = {}) {
     addToNote('下の「ヒント」を開きました。1 つずつ読んでください。');
     hintBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
-  // 2 回間違えたら、正解と解説も見せる（答えが分からないまま止まってしまわないように）
+  // 先にヒントで考え直せるよう、解答や解説を読むタイミングは本人が選ぶ。
   if (!ok && wrongInRow >= 2) {
     if ((current.type === 'trace' || current.type === 'blank') && detail.expected) {
-      addToNote(`正解: ${detail.expected}`, 'answer-reveal');
+      const answer = document.createElement('details');
+      answer.className = 'answer-reveal';
+      const title = document.createElement('summary');
+      title.textContent = '解答を見る';
+      answer.append(title, detail.expected);
+      $('check-result').appendChild(answer);
     }
-    revealExplanation();
+    if (current.explanation) $('explain-box').style.display = '';
   }
 
   // 正解したら、その場から次へ進めるようにする（上のボタンを探させない）
@@ -1048,7 +1065,7 @@ async function startStepMode() {
   running = true;
   updateRunAvailability();
   try {
-    const trace = await recordTrace(pyodide, code, inputLines(current.input));
+    const trace = await recordLessonTrace(pyodide, problem, code, lessonInputs);
     // 記録の間に問題が替わったら、古い記録は見せない
     if (problem !== current) return;
     if (!trace.steps.length) {
@@ -1064,10 +1081,13 @@ async function startStepMode() {
     step.inputSpans = trace.input_spans || [];
     step.truncated = trace.truncated;
 
+    document.body.classList.add('step-mode');
     $('step-panel').style.display = '';
+    $('output-body').scrollTop = 0;
     $('step-slider').max = String(trace.steps.length - 1);
     showStep(0);
-    $('step-next').focus();
+    $('step-next').focus({ preventScroll: true });
+    if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'end' });
   } catch (e) {
     $('output').textContent = 'ステップ実行に失敗しました: ' + e.message;
   } finally {
@@ -1136,7 +1156,6 @@ function showStep(index) {
   if (!step.active) return;
   step.index = Math.max(0, Math.min(index, step.list.length - 1));
   const state = step.list[step.index];
-  const previous = step.index > 0 ? step.list[step.index - 1] : null;
 
   $('step-slider').value = String(step.index);
   $('step-label').textContent = `${step.index + 1} / ${step.list.length}`;
@@ -1145,13 +1164,15 @@ function showStep(index) {
   $('step-next').disabled = step.index === step.list.length - 1;
 
   const info = describeStep(step.list, step.index, { error: step.error, truncated: step.truncated });
+  step.next = info.next;
+  const note = explainLine(step.list, step.index, info, n => editorPy.getLine(n - 1));
   const after = step.index === step.list.length - 1 && step.error ? `\n${step.error}` : '';
   renderStepOutput($('output'), state.output || '', info.newOutput, { after, inputSpans: step.inputSpans });
   // 文に引くコードは、今見ている方（共通テスト表記か Python か）にそろえる
   const showingKtph = tabs.current() === 'ktph' && editorKtph;
   renderStepCaption($('step-caption'), info, (n) => (showingKtph
     ? (editorKtph.getLine(n - 1) || '').replace(/^[\s｜⎿]+/, '')
-    : editorPy.getLine(n - 1) || ''));
+    : editorPy.getLine(n - 1) || ''), note);
 
   // コードと表記の両方に、同じ 2 つの行の印をつける（表記の行は Python と 1 対 1）
   const doneLine = info.doneKind === 'call' ? null : info.done;
@@ -1164,13 +1185,14 @@ function showStep(index) {
   const { order, history } = variableHistory(step.list, step.index);
   renderVariables($('step-vars'), state.vars, info.baseVars, namesInLine(lineText), { order, history });
   // 今実行した行の後ろに、その行がしたことを書く（表記の方にも同じ注釈）
-  const note = explainLine(step.list, step.index, info, (n) => editorPy.getLine(n - 1) || '');
+  $('output').scrollTop = $('output').scrollHeight;
   annotateStep(editorPy, info.done, note);
   annotateStep(editorKtph, info.done, note);
   showBlockAt(editorPy, info.next || info.done, { busyLine: info.done });
 }
 
 function exitStepMode() {
+  document.body.classList.remove('step-mode');
   step.active = false;
   step.list = [];
   $('step-panel').style.display = 'none';
@@ -1355,6 +1377,7 @@ function setupRuntimeInput() {
     if (!inputState.waiting || !inputState.resolve) return;
     const input = $('runtime-input');
     const value = input.value;
+    lessonInputs.push(value);
     input.value = '';
     $('runtime-input-container').style.display = 'none';
     inputState.waiting = false;
@@ -1366,7 +1389,7 @@ function setupRuntimeInput() {
     updateRunAvailability();
   };
   $('runtime-input-submit').addEventListener('click', send);
-  $('runtime-input').addEventListener('keypress', (e) => { if (e.key === 'Enter') send(); });
+  $('runtime-input').addEventListener('keypress', (e) => { if (e.key === 'Enter' && !e.isComposing) send(); });
 }
 
 function setupChat() {
@@ -1398,8 +1421,12 @@ function setupChat() {
 }
 
 /** AI の欄は、キーが入っているときだけ出す（キーの無い生徒には、使えないボタンを見せない） */
+function canUseAi() {
+  return current && ai.hasApiKey() && !mock && (current.type !== 'trace' || answered);
+}
+
 function showAiControls() {
-  const on = ai.hasApiKey() && !mock;
+  const on = canUseAi();
   $('ai-box').style.display = on ? '' : 'none';
   $('chat-box').style.display = on ? '' : 'none';
   $('ai-fix-code').style.display = on ? '' : 'none';
@@ -1418,17 +1445,26 @@ function setupAiButtons() {
   });
   $('ai-fix-code').addEventListener('click', async () => {
     const button = $('ai-fix-code');
+    const problem = current;
+    const revision = editRevision;
+    const valid = () => current === problem && editRevision === revision && canUseAi();
+    if (!valid()) return;
     button.disabled = true;
     try {
-      const fixed = await ai.fixCode(currentCode(), { problem: current, free: false });
-      if (fixed) {
-        editorPy.setValue(fixed);
-        syncViews();
-        // 確かめずに書き換えたので、その場で戻せるボタンを添える
-        toast('AI がコードを書き直しました。', 10000, { label: '元に戻す', onClick: () => editorPy.undo() });
-      } else {
-        showNote('check-result', 'warn', escapeHtml(ai.getLastAiError() || 'AI に直してもらえませんでした。'));
+      const fixed = await ai.fixCode(currentCode(), { problem, free: problem.courseId === 'free' });
+      if (!valid() || document.querySelector('dialog[open]')) {
+        if (current === problem && !mock) toast('前のコードへの提案は取り消しました。今のコードはそのままです。');
+        return;
       }
+      if (!fixed) {
+        showNote('check-result', 'warn', escapeHtml(ai.getLastAiError() || 'AI に直してもらえませんでした。'));
+        return;
+      }
+      const ok = await confirmCodeReplacement(fixed);
+      if (!ok || !valid()) return;
+      editorPy.setValue(fixed);
+      tabs.select('python');
+      toast('修正案に置き換えました。「元に戻す」で戻せます。');
     } finally {
       button.disabled = false;
     }
@@ -1490,6 +1526,8 @@ async function init() {
     addOutputZoom($('output-body'), $('output-clear').parentElement);
 
     editorPy.on('change', () => {
+      editRevision++;
+      lessonInputs.length = 0;
       showFix(null);
       // コードを書き換えたら、記録と合わなくなるのでステップ実行を終える
       if (step.active) exitStepMode();
