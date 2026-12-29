@@ -361,9 +361,14 @@ test('一行修正したら前の予想・解説・実行結果を外し、編�
 test('一行修正した追う問題の下書きを開き直しても、入力の表示を出力に数えない', async t => {
   const p = await open(t, 'lessons.html#intro#input-trace', 390);
   await replaceLine(p, 2, 'print(kazu * 4)');
+  // 問題文は Python の準備より先に開く。予想を決めて実行できる状態から開き直す。
+  await p.fill('#trace-answer', '14');
+  await p.tap('#check-btn');
+  await p.waitForSelector('#step-btn:enabled');
   await p.reload();
   await p.waitForSelector('#loader', { state: 'hidden' });
   assert.match(await read(p), /kazu \* 4/);
+  assert.equal(await p.inputValue('#trace-answer'), '');
   await p.fill('#trace-answer', '28');
   await p.tap('#check-btn');
   await traceEnd(p);
@@ -433,8 +438,16 @@ test('手入力は同じコードで保ち、一行修正後の新しい入力�
   assert.equal(await p.inputValue('#step-input-values'), '');
   assert.equal(await p.isVisible('#reuse-inputs'), true);
   await p.click('#run-btn');
-  await send(p, '10');
+  await p.fill('#runtime-input', '10');
+  // 送信直後、まだ Python が計算中なら、空の欄を「直前の実行から」と表示しない。
+  const premature = await p.evaluate(() => {
+    document.getElementById('runtime-input-submit').click();
+    return document.getElementById('run-btn').disabled &&
+      document.getElementById('step-inputs').classList.contains('is-visible');
+  });
+  assert.equal(premature, false);
   await p.waitForSelector('#step-inputs.is-visible');
+  assert.equal(await p.inputValue('#step-input-values'), '10');
   assert.equal(await p.textContent('#output'), '10\n13\n');
   await traceEnd(p);
   assert.equal(await p.textContent('#output'), '10\n13\n');

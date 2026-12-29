@@ -73,8 +73,8 @@ function setupRuntimeInput() {
     input.value = '';
     container.style.display = 'none';
     container.classList.remove('is-asking', 'is-flash');
+    // ステップ用の欄は、実行が終わり値を転記したところで表示する。
     typedInputs.push(value);
-    updateStepInputs();
     isWaitingForInput = false;
     appendTypedInput($('output'), value);
 
