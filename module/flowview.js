@@ -201,10 +201,10 @@ export function fitFlowchart(container, options = {}) {
  * @param {HTMLElement} container
  */
 function scrollToTop(container) {
-  for (let node = container; node; node = node.parentElement) {
-    if (node.scrollTop) node.scrollTop = 0;
-    if (node === document.body) break;
-  }
+  // 編集後に図が遅れて完成しても、入力欄や出力を見ているページは動かさない。
+  container.scrollTop = 0;
+  const panel = container.parentElement;
+  if (panel && panel !== document.body) panel.scrollTop = 0;
 }
 
 /**

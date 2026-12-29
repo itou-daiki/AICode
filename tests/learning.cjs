@@ -491,3 +491,32 @@ test('選択肢を含む問題の一行修正は最後の出力を使い、元�
   assert.equal(await p.locator('input[name=trace-choice]:checked').count(), 0);
   assert.equal(await p.isDisabled('#step-btn'), true);
 });
+
+test('一行修正後に図が描き終わってもスマホの入力欄と出力を画面外へ戻さない', async t => {
+  const p = await open(t, '', 390);
+  await edit(p, 's = int(input())\nfor n in [4, -3, 2]:\n    s = n\nprint(s)');
+  await replaceLine(p, 3, '    s += n');
+  await p.tap('#run-btn');
+  await p.waitForSelector('#runtime-input');
+
+  // 編集直後に実行し、入力や結果の表示より後に図が完成する順番を再現する。
+  // 図のボタンへ自動スクロールしないよう、ページ内から描き直しを要求する。
+  async function redrawWhileReading(selector) {
+    const previous = await p.evaluate(() => {
+      const id = document.querySelector('#flowchart svg')?.id;
+      document.getElementById('flow-refresh').click();
+      return id;
+    });
+    await p.waitForFunction(id => {
+      const svg = document.querySelector('#flowchart svg');
+      return svg && svg.id !== id;
+    }, previous);
+    const box = await p.locator(selector).boundingBox();
+    assert.ok(box.y >= 0 && box.y + box.height <= 844, selector + ' の上端 ' + box.y);
+  }
+  await redrawWhileReading('#runtime-input');
+  await send(p, '10');
+  await p.waitForSelector('#step-inputs.is-visible');
+  await redrawWhileReading('#output');
+  assert.equal(await p.textContent('#output'), '10\n13\n');
+});
