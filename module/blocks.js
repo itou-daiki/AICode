@@ -148,6 +148,7 @@ async function runCode() {
 async function runCodeOnce() {
   dismissHint();
   exitStepMode();
+  bench.syncForRun();
   markStepLines(bench.editor, {}, { scroll: false });
   if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'nearest' });
 

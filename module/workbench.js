@@ -406,6 +406,12 @@ export function createWorkbench(options) {
     report({ rawCount: result.ok ? result.rawCount : -1 });
   }
 
+  /** 編集中はまとめて更新し、実行するときだけ待ち時間を省く。 */
+  function syncForRun() {
+    codeToBlocks.flush();
+    scheduleFlowchart.flush();
+  }
+
   /* ---------- フローチャート ---------- */
 
   const scheduleFlowchart = debounce(() => { renderFlowchart(); }, FLOWCHART_MS);
@@ -455,6 +461,8 @@ export function createWorkbench(options) {
       highlightFlowLine(activeFlowLine);
       return;
     }
+    // 描画が終わるまで、前のプログラムの図を新しい結果と並べない。
+    if (lastDefinition !== preview.definition) container.replaceChildren();
     lastDefinition = preview.definition || '';
 
     const result = await drawFlowchart(container, editor.getValue(), {
@@ -785,6 +793,7 @@ export function createWorkbench(options) {
     clearAll,
     restore,
     generateCode,
+    syncForRun,
     applyTransform,
     autoIndent: () => applyTransform(autoIndent),
     formatCode: () => applyTransform(formatCode),

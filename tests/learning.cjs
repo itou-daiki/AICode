@@ -760,3 +760,40 @@ test('入門の入力課でも送信前に中止して、別の値でやり直�
   await p.waitForSelector('#run-btn:enabled');
   assert.equal(await p.textContent('#output'), '名前は？ユズ\nこんにちは ユズ さん\n');
 });
+
+test('実行直後も以前の図やブロックと新しい結果が混ざらない', async t => {
+  const p = await open(t);
+  await p.waitForSelector('#flowchart svg');
+  await p.waitForSelector('#run-btn:enabled');
+  const code = 'pieces = [37]\nprint(pieces[1])';
+  const previous = await p.textContent('#flowchart');
+  const first = await editor(p).evaluate((e, src) => {
+    e.CodeMirror.setValue(src);
+    document.getElementById('run-btn').click();
+    return {
+      flow: document.getElementById('flowchart').textContent,
+      blocks: Blockly.getMainWorkspace().getAllBlocks(false).map(b => b.getFieldValue('NUM')),
+    };
+  }, code);
+  assert.ok(first.blocks.includes(37), '入力前のブロックが残っている');
+  assert.notEqual(first.flow, previous);
+  await p.waitForSelector('#output:has-text("IndexError")');
+  await p.waitForSelector('#flowchart .node:has-text("pieces")');
+  assert.equal(await read(p), code);
+  await replaceLine(p, 2, 'print(pieces[0])');
+  await p.click('#run-btn');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.equal(await p.textContent('#output'), '37\n');
+});
+
+test('自由制作へ移ると前の課を現在位置として示さない', async t => {
+  const p = await open(t, 'lessons.html#intro#for-trace');
+  const selected = p.locator('#nav-body .lesson-item[aria-current=true]');
+  assert.equal(await selected.count(), 1);
+  await p.click('#free-coding');
+  assert.equal(await p.textContent('#problem-title'), '自由に書く');
+  assert.equal(await selected.count(), 0);
+  await p.evaluate(() => { location.hash = 'intro#for-trace'; });
+  await p.waitForSelector('#trace-answer');
+  assert.equal(await selected.count(), 1);
+});

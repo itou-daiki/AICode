@@ -217,9 +217,9 @@ export function renderStepOutput(element, output, newOutput, { before = '', afte
 /** 原因を探す視点だけを添える。直す式や入力値は提示しない。 */
 export function traceErrorText(error) {
   if (/^IndexError: (list|string|tuple) index out of range/.test(error)) {
-    return 'IndexError　使った番号と要素の数を比べよう。';
+    return 'IndexError　番号と要素数を比べよう。';
   }
-  if (error.startsWith('ZeroDivisionError:')) return 'ZeroDivisionError　割る数はいくつですか。';
+  if (error.startsWith('ZeroDivisionError:')) return 'ZeroDivisionError　割る数は？';
   return error;
 }
 

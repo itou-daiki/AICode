@@ -1581,6 +1581,7 @@ async function enterFreeCoding() {
   editorPy.clearHistory();
   tabs.select('python');
   renderProblem(current);
+  renderNav();
   history.replaceState(null, '', '#free');
   syncViews();
 }
@@ -1653,7 +1654,10 @@ async function init() {
           if (stage === 'pair') drawPairMark();
           if (stage === 'flow') syncViews();
           // ステップ実行中なら、文に引くコードと行の印を、今見ている方に合わせ直す
-          if (step.active) showStep(step.index);
+          if (step.active) {
+            showStep(step.index);
+            if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'nearest' });
+          }
         });
       },
     });
