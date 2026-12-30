@@ -37,10 +37,10 @@ function configureMermaid(htmlLabels = true) {
     fontFamily: '"BIZ UDPGothic", "Hiragino Sans", sans-serif',
     themeVariables: {
       primaryColor: '#FFFFFF',
-      primaryBorderColor: '#384B61',
-      primaryTextColor: '#17202C',
-      lineColor: '#384B61',
-      fontSize: '13px',
+      primaryBorderColor: '#284866',
+      primaryTextColor: '#142944',
+      lineColor: '#496079',
+      fontSize: '15px',
     },
     flowchart: {
       htmlLabels,
@@ -184,7 +184,7 @@ export function fitFlowchart(container, options = {}) {
   // ステップ中は図全体よりも、いまの判断や処理の文字を優先する。
   // 幅を超える図は、該当するラベルまで枠の中を縦横にスクロールする。
   let scale = Math.min(availableWidth / box.width, availableHeight / box.height, 1);
-  if (document.body.classList.contains('step-mode')) scale = 1;
+  if (document.body.classList.contains('step-mode')) scale = Math.max(0.9, scale);
   else if (scale < minScale) scale = Math.min(minScale, availableWidth / box.width);
 
   svg.style.width = `${Math.round(box.width * scale)}px`;
@@ -208,6 +208,25 @@ function scrollToTop(container) {
   if (panel && panel !== document.body) panel.scrollTop = 0;
 }
 
+// 描画済みの図形の左に、元コードの行番号を付ける。保存用の定義には含めない。
+function addLineMarker(node, line) {
+  const shape = node.getBBox();
+  const group = document.createElementNS(node.namespaceURI, 'g');
+  group.classList.add('trace-pointer');
+  group.setAttribute('aria-hidden', 'true');
+  group.setAttribute('transform', `translate(${shape.x - 4} ${shape.y + shape.height / 2})`);
+  const arrow = document.createElementNS(node.namespaceURI, 'path');
+  const width = Math.max(36, String(line).length * 10 + 18);
+  arrow.setAttribute('d', `M0 0 L-9 -13 H-${width} V13 H-9 Z`);
+  const number = document.createElementNS(node.namespaceURI, 'text');
+  number.setAttribute('x', String(-(width + 7) / 2));
+  number.setAttribute('y', '5');
+  number.setAttribute('text-anchor', 'middle');
+  number.textContent = line;
+  group.append(arrow, number);
+  node.append(group);
+}
+
 /**
  * 今いる行にあたる図形を光らせる
  * @param {HTMLElement} container
@@ -216,6 +235,7 @@ function scrollToTop(container) {
  */
 export function highlightFlowLine(container, lineByNode, line) {
   if (!container) return;
+  container.querySelector('.trace-pointer')?.remove();
   for (const node of container.querySelectorAll('.step-active')) {
     node.classList.remove('step-active');
   }
@@ -239,6 +259,7 @@ export function highlightFlowLine(container, lineByNode, line) {
     if (node.left < box.left + 12 || node.right > box.right - 12) {
       scroller.scrollLeft += node.left - box.left - Math.max(12, (box.width - node.width) / 2);
     }
+    if (active.matches('g.node') && active.getClientRects().length) addLineMarker(active, line);
   }
 }
 

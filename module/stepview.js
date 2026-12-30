@@ -281,8 +281,9 @@ export function markStepLines(editor, { done = null, next = null, fault = null }
 export function showRunError(editor, output, error, source) {
   markStepLines(editor, { fault: error.line });
   const message = document.createElement('span');
+  message.className = 'run-error';
   message.textContent = explainError(error, source);
-  if (output.textContent) output.append('\n');
+  if (output.textContent && !output.textContent.endsWith('\n')) output.append('\n');
   output.append(message);
   output.scrollTop += message.getBoundingClientRect().top - output.getBoundingClientRect().top - 10;
   if (matchMedia('(max-width: 1000px)').matches) output.scrollIntoView({ block: 'nearest' });

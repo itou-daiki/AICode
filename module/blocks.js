@@ -37,7 +37,8 @@ for count in range(3):
 
 let bench = null;
 let pyodide = null;
-let layout = '4';
+let layout = '3';
+const compact = matchMedia('(max-width: 1000px)');
 let layoutBeforeStep = null;
 let maximize = null;
 let stageTabs = null;
@@ -99,6 +100,8 @@ function createCustomInput() {
   // これが無いと、何を聞かれているのか分からないまま入力することになる。
   return (prompt = '') => new Promise((resolve, reject) => {
     isWaitingForInput = true;
+    $('run-state').textContent = '入力待ち';
+    setIconLabel($('run-btn'), 'run', '再実行');
     inputCallback = resolve;
     inputReject = reject;
     // 答えずに、コードを直して実行し直したいこともある。入力待ちのあいだは「実行」を押せるようにする
@@ -138,6 +141,29 @@ function cancelInputWait() {
   return true;
 }
 
+/** 実行した版の行にだけ戻れるよう、再実行・編集と同時に解除する。 */
+function setFault(line) {
+  const jump = $('locate-error');
+  jump.hidden = !line;
+  jump.dataset.line = line || '';
+  jump.textContent = line ? `${line} 行目へ` : '';
+  $('run-state').textContent = line ? 'エラー' : '';
+}
+
+function returnToCode(line) {
+  if (document.body.classList.contains('has-max')) maximize.reset();
+  if (step.active) exitStepMode();
+  stageTabs.select('panel-code');
+  bench.editor.refresh();
+  if (line) {
+    const row = Math.max(0, Math.min(line - 1, bench.editor.lineCount() - 1));
+    bench.editor.setCursor(row, 0);
+    markStepLines(bench.editor, { fault: row + 1 });
+  }
+  bench.editor.focus();
+  if (compact.matches) $('panel-code').scrollIntoView({ block: 'nearest' });
+}
+
 /** コードをふつうに実行する（入力待ちのときに押されたら、前の実行を止めてから始め直す） */
 async function runCode() {
   if (cancelInputWait() && currentRun) await currentRun.catch(() => {});
@@ -148,6 +174,8 @@ async function runCode() {
 async function runCodeOnce() {
   dismissHint();
   exitStepMode();
+  if (document.body.classList.contains('has-max')) maximize.reset();
+  setFault(null);
   bench.syncForRun();
   markStepLines(bench.editor, {}, { scroll: false });
   if (matchMedia('(max-width: 1000px)').matches) $('panel-output').scrollIntoView({ block: 'nearest' });
@@ -173,6 +201,7 @@ async function runCodeOnce() {
   typedInputs.length = 0;
   if (!manualStepInputs) $('step-input-values').value = '';
   button.disabled = true;
+  $('run-state').textContent = '実行中';
 
   try {
     pyodide.globals.set('custom_input', createCustomInput());
@@ -181,9 +210,11 @@ async function runCodeOnce() {
     if (runCancelled) {
       output.append('\n（入力を待たずに、実行を止めました）');
     } else if (result.error) {
+      setFault(result.error.line);
       showRunError(bench.editor, output, result.error, code);
       if (bench.getCode() === code) showFix(suggestFix(code, result.error), applyFix, result.error);
     } else {
+      $('run-state').textContent = '完了';
       if (!output.textContent) output.textContent = '(出力なし)';
       // エラーにはならないが、思ったとおりに動かないかもしれない書き方を、出力の下に小さく書く
       showCommonNotes(noticeCommonMistakes(code));
@@ -198,6 +229,9 @@ async function runCodeOnce() {
     }
   } finally {
     if (revision !== editRevision) output.replaceChildren();
+    else if (runCancelled) $('run-state').textContent = '中止';
+    else if ($('run-state').textContent === '実行中') $('run-state').textContent = '';
+    setIconLabel(button, 'run', '実行');
     button.disabled = false;
     $('runtime-input-container').style.display = 'none';
     $('runtime-input-container').classList.remove('is-asking', 'is-flash');
@@ -273,6 +307,9 @@ function updateStepInputs() {
 async function startStepMode() {
   dismissHint();
   if (cancelInputWait()) await currentRun;
+  if (document.body.classList.contains('has-max')) maximize.reset();
+  setFault(null);
+  markStepLines(bench.editor, {}, { scroll: false });
   const code = bench.getCode();
   const output = $('output');
   const button = $('step-btn');
@@ -287,6 +324,8 @@ async function startStepMode() {
 
   // 分岐や 0 回の繰り返しでは input() に届かない。入力不足は記録した行で判定する。
   button.disabled = true;
+  showFix(null);
+  showCommonNotes([]);
   output.textContent = '実行のようすを記録しています…';
   // ブロックの行番号タグを今のコードに合わせ直す（3つを同時に光らせるため）
   bench.retagBlocks();
@@ -295,7 +334,10 @@ async function startStepMode() {
     const trace = await recordTrace(pyodide, code, inputs);
     if (!trace.steps.length) {
       output.textContent = '';
-      if (trace.syntax) showRunError(bench.editor, output, trace.syntax, code);
+      if (trace.syntax) {
+        setFault(trace.syntax.line);
+        showRunError(bench.editor, output, trace.syntax, code);
+      }
       else output.textContent = trace.error || '記録できる処理がありませんでした。';
       return;
     }
@@ -303,30 +345,24 @@ async function startStepMode() {
     step.list = trace.steps;
     step.index = 0;
     step.active = true;
-    showFix(null);
     // ステップ実行の間は、まとまりの罫をカーソルではなく「次に動く行」に合わせる
     bench.blockScope.pause(true);
     step.error = trace.error;
     step.inputSpans = trace.input_spans || [];
     step.truncated = trace.truncated;
 
-    // ステップ実行の間は2画面にする（終わったら元の分け方に戻す）
+    // 広い画面ではコードを残して隣の図を切り替える。狭幅はコードから始める。
     maximize.reset();
     layoutBeforeStep = layout;
     document.body.classList.add('step-mode');
+    setIconLabel($('run-btn'), 'run', '通常実行');
     setLayout('2', false);
-    stageTabs.select('panel-code');
+    stageTabs.select(compact.matches ? 'panel-code' : 'panel-flow');
 
     $('step-panel').hidden = false;
     const slider = $('step-slider');
     slider.max = String(trace.steps.length - 1);
     slider.value = '0';
-
-    // 「戻り方」が分かるように、実行ボタン自体も終了ボタンに変える
-    const stepButton = $('step-btn');
-    setIconLabel(stepButton, 'stop', 'ステップ実行をやめる');
-    stepButton.classList.remove('btn-mark');
-    stepButton.classList.add('btn-danger');
 
     showStep(0);
     // ← → で進めるように、キーを受け取れるボタンへフォーカスを移す。
@@ -349,22 +385,21 @@ function exitStepMode() {
   step.active = false;
   step.list = [];
   document.body.classList.remove('step-mode');
+  setIconLabel($('run-btn'), 'run', '実行');
+  $('flow-position').textContent = '';
+  $('block-position').textContent = '';
+  stageTabs.select('panel-code');
   if (layoutBeforeStep) {
     setLayout(layoutBeforeStep, false);
     layoutBeforeStep = null;
   }
-
-  const stepButton = $('step-btn');
-  setIconLabel(stepButton, 'step', 'ステップ実行');
-  stepButton.classList.remove('btn-danger');
-  stepButton.classList.add('btn-mark');
 
   $('step-panel').hidden = true;
   $('step-slider').value = '0';
   $('step-label').textContent = '';
   $('step-vars').replaceChildren();
   $('step-caption').replaceChildren();
-  markStepLines(bench.editor, {}, { scroll: false });
+  markStepLines(bench.editor, { fault: Number($('locate-error').dataset.line) }, { scroll: false });
   annotateStep(bench.editor, null);
   bench.blockScope.pause(false);
   bench.highlightFlowLine(null);
@@ -408,6 +443,10 @@ function showStep(index) {
   // コードには「今実行した行」と「次に実行する行」を、フローチャートとブロックには次の行を光らせる。
   // 関数を呼び出したところでは、呼び出した行はまだ終わっていないので「実行した行」の印はつけない
   markStepLines(bench.editor, { done: info.doneKind === 'call' ? null : info.done, next: line, fault: info.faultVars && info.done });
+  const position = info.focusLine ? `${info.next ? '次' : '止'} ${info.focusLine} 行目` : '';
+  $('flow-position').textContent = position;
+  $('block-position').textContent = position;
+  setFault(info.faultVars && info.done);
   bench.highlightFlowLine(info.focusLine);
   bench.highlightBlockLine(info.focusLine);
   $('output').scrollTop = $('output').scrollHeight;
@@ -420,23 +459,24 @@ function showStep(index) {
 /**
  * 画面の分け方を切り替える
  *   4 … コード / フローチャート / ブロック / 実行結果
- *   3 … コード（縦長） / フローチャート / 実行結果
+ *   3 … コード / フローチャート（縦長） / 実行結果
  *   2 … 左はタブで切り替え / 右は実行結果
  * @param {'2'|'3'|'4'} next
  * @param {boolean} [remember] 選んだ状態を覚えるか
  */
 function setLayout(next, remember = true) {
-  layout = next;
-  document.body.classList.remove('layout-2', 'layout-3', 'layout-4');
-  document.body.classList.add(`layout-${next}`);
   if (remember) safeStorage.set(LAYOUT_KEY, next);
+  layout = compact.matches ? '2' : next;
+  document.body.classList.remove('layout-2', 'layout-3', 'layout-4');
+  document.body.classList.add(`layout-${layout}`);
 
   for (const button of document.querySelectorAll('#layout-switch button')) {
-    button.setAttribute('aria-selected', String(button.dataset.layout === next));
+    button.setAttribute('aria-selected', String(button.dataset.layout === layout));
+    button.tabIndex = button.dataset.layout === layout ? 0 : -1;
   }
 
   // 2画面のときは、左に出すものをタブで選ぶ
-  if (next === '2' && stageTabs) stageTabs.select(stageTabs.current() || 'panel-code');
+  if (layout === '2' && stageTabs) stageTabs.select(stageTabs.current() || 'panel-code');
   bench.refreshLayout();
 }
 
@@ -445,6 +485,43 @@ function setLayout(next, remember = true) {
  * ========================================================== */
 
 function setupControls() {
+  $('edit-code').addEventListener('click', () => returnToCode());
+  $('locate-error').addEventListener('click', e => returnToCode(Number(e.currentTarget.dataset.line)));
+  // メニューを閉じる Escape をステップ終了としても処理しない。
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const menu = document.querySelector('.tool-menu[open]');
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector('summary').focus();
+    e.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('click', e => {
+    for (const menu of document.querySelectorAll('.tool-menu[open]')) {
+      if (!menu.contains(e.target) || e.target.closest('button:not(.code-zoom button)')) menu.open = false;
+    }
+  });
+  compact.addEventListener('change', () => {
+    const preferred = safeStorage.get(LAYOUT_KEY) || '3';
+    if (step.active) {
+      layoutBeforeStep = preferred;
+      stageTabs.select(compact.matches ? 'panel-code' : 'panel-flow');
+    } else setLayout(preferred, false);
+  });
+  // タブにフォーカスがあるときだけ方向キーを表示の切り替えに使う。
+  for (const list of document.querySelectorAll('.topbar-tools [role=tablist]')) {
+    list.addEventListener('keydown', event => {
+      const tabs = [...list.querySelectorAll('[role=tab]')];
+      const index = tabs.indexOf(event.target);
+      if (index < 0 || event.ctrlKey || event.metaKey || event.altKey) return;
+      const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const tab = tabs[(next + tabs.length) % tabs.length];
+      tab.focus();
+      tab.click();
+    });
+  }
   $('reuse-inputs').addEventListener('click', () => {
     const box = $('step-input-values');
     box.value = previousManualInputs;
@@ -512,15 +589,15 @@ function setupControls() {
 
   $('flow-zoom-in').addEventListener('click', () => bench.zoomFlowchart(1.25));
   $('flow-zoom-out').addEventListener('click', () => bench.zoomFlowchart(0.8));
-$('flow-save-png').addEventListener('click', async () => {
-  try {
-    await bench.savePng('flowchart.png');
-    toast('図を画像（flowchart.png）で保存しました');
-  } catch (e) {
-    console.error(e);
-    toast(e.noDiagram ? '保存できる図がありません。コードを書いて図を出してから押してください' : '画像を保存できませんでした。もう一度ためしてください');
-  }
-});
+  $('flow-save-png').addEventListener('click', async () => {
+    try {
+      await bench.savePng('flowchart.png');
+      toast('図を画像（flowchart.png）で保存しました');
+    } catch (e) {
+      console.error(e);
+      toast(e.noDiagram ? '保存できる図がありません。コードを書いて図を出してから押してください' : '画像を保存できませんでした。もう一度ためしてください');
+    }
+  });
 
   $('flow-fit').addEventListener('click', (e) => {
     const fit = !bench.isFlowFit();
@@ -537,7 +614,13 @@ $('flow-save-png').addEventListener('click', async () => {
     e.currentTarget.classList.toggle('is-on', japanese);
     toast(japanese ? '日本語で表記します' : 'コードのまま表記します');
   });
-  $('output-clear').addEventListener('click', () => { $('output').textContent = ''; showFix(null); showCommonNotes([]); });
+  $('output-clear').addEventListener('click', () => {
+    $('output').textContent = '';
+    if (!isWaitingForInput) setFault(null);
+    markStepLines(bench.editor, {}, { scroll: false });
+    showFix(null);
+    showCommonNotes([]);
+  });
 
   // コードの「元に戻す」「やり直す」。ブロックの側には、もとからボタンがある
   const historyButton = (id, redo) => $(id).addEventListener('click', () => {
@@ -570,7 +653,7 @@ $('flow-save-png').addEventListener('click', async () => {
   $('step-slider').addEventListener('input', (e) => showStep(Number(e.target.value)));
 
   document.addEventListener('keydown', (e) => {
-    if (!step.active) return;
+    if (!step.active || e.defaultPrevented) return;
     // ダイアログを開いているときは、ダイアログに任せる
     if (document.querySelector('dialog[open]')) return;
     // 拡大表示を戻す Esc とぶつからないように、拡大していないときだけ終了する
@@ -625,9 +708,9 @@ async function init() {
     makeEditorFriendly(bench.editor, 'Python のコード');
     // コードの下に記号ボタンを並べる（キーの場所が分からなくても打てるように）
     attachSymbolBar(bench.editor, $('code-symbols'));
-    addCodeZoom([bench.editor], $('code-undo').parentElement);
-    addBlocksZoom(bench.workspace, $('blocks-undo').parentElement, 0.8);
-    addOutputZoom($('output-body') || $('output').parentElement, $('output-clear').parentElement);
+    addCodeZoom([bench.editor], $('code-options'));
+    addBlocksZoom(bench.workspace, $('blocks-options'), 0.8);
+    addOutputZoom($('output-body'), $('output-options'));
     bindRunShortcut($('run-btn'));
 
     // 初めて開いた人には、何から始めればよいかを出力欄で一言だけ伝える。
@@ -653,6 +736,7 @@ async function init() {
     });
     bench.editor.on('change', () => {
       editRevision++;
+      setFault(null);
       markStepLines(bench.editor, {}, { scroll: false });
       $('output').replaceChildren();
       typedInputs.length = 0;
@@ -684,6 +768,9 @@ async function init() {
       tabsId: 'stage-tabs',
       initial: 'panel-code',
       onChange: (stage) => {
+        for (const tab of document.querySelectorAll('#stage-tabs [role=tab]')) {
+          tab.tabIndex = tab.dataset.stage === stage ? 0 : -1;
+        }
         document.querySelectorAll('.panel[data-stage]').forEach(panel => {
           panel.classList.toggle('is-stage', panel.id === stage);
         });
@@ -713,7 +800,7 @@ async function init() {
     flowButton.classList.toggle('is-on', bench.isFlowJapanese());
     setupRuntimeInput();
 
-    setLayout(safeStorage.get(LAYOUT_KEY) || '4', false);
+    setLayout(safeStorage.get(LAYOUT_KEY) || '3', false);
 
     updateStepInputs();
     bench.fitBlocks();

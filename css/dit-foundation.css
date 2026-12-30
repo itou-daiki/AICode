@@ -1,0 +1,43 @@
+/* Dit-Lab.  Shared controls and type for classroom and field tools. */
+:root {
+  --dit-ink: #142944;
+  --dit-blue: #075bb8;
+  --dit-deep: #07468d;
+  --dit-muted: #496079;
+  --dit-line: #cbd9e8;
+  --dit-border: #778fa8;
+  --dit-paper: #fff;
+  --dit-ground: #f5f8fc;
+  --dit-selected: #e8f2ff;
+  --dit-focus: #0057ba;
+  --dit-accent: #ae4309;
+  --dit-ui: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic', Meiryo, system-ui, sans-serif;
+  --dit-numeric: 'Helvetica Neue', Arial, 'BIZ UDPGothic', sans-serif;
+  --dit-radius: 6px;
+  --dit-gutter: clamp(16px, 3vw, 32px);
+}
+:where(.dit-action) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .5em;
+  min-height: 44px;
+  padding: .55em 1em;
+  border: 1px solid var(--dit-blue);
+  border-radius: var(--dit-radius);
+  background: var(--dit-blue);
+  color: white;
+  font: 700 1rem/1.4 var(--dit-ui);
+  text-decoration: none;
+  cursor: pointer;
+}
+:where(.dit-action:hover:not(:disabled)) { background: var(--dit-deep); }
+:where(.dit-action:disabled) { color: var(--dit-muted); background: var(--dit-ground); border-color: var(--dit-line); cursor: default; }
+:where(.dit-numbers) { font-variant-numeric: tabular-nums lining-nums; }
+:where(a,button,select,input,textarea,summary,[tabindex]):focus-visible {
+  outline: 3px solid var(--dit-focus);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  :where(a,button,select,input,textarea,summary,[tabindex]):focus-visible { outline-color: Highlight; }
+}

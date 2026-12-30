@@ -610,11 +610,11 @@ export function pythonToMermaid(source, { japanese = true, sketch = false } = {}
   // 記号の意味は「形」で表し、面は塗らない。
   //   端子（開始・終了）＝角丸の長方形／処理＝長方形／判断＝ひし形／入出力＝平行四辺形
   // 端子を朱で塗ると、見なれた図と別物になるうえ、朱の面が増えてしまう。
-  b.lines.push('  classDef terminator fill:#FCFCFA,stroke:#16181A,stroke-width:2px,color:#16181A;');
-  b.lines.push('  classDef decision fill:#FCFCFA,stroke:#16181A,stroke-width:2px,color:#16181A;');
-  b.lines.push('  classDef io fill:#F4F5F2,stroke:#4A4E52,color:#16181A;');
-  b.lines.push('  classDef loop fill:#FCFCFA,stroke:#16181A,stroke-width:2px,color:#16181A;');
-  b.lines.push('  classDef junction fill:#D8DAD3,stroke:#D8DAD3,color:#D8DAD3,width:10px;');
+  b.lines.push('  classDef terminator fill:#FFFFFF,stroke:#284866,stroke-width:2px,color:#142944;');
+  b.lines.push('  classDef decision fill:#FFFFFF,stroke:#284866,stroke-width:2px,color:#142944;');
+  b.lines.push('  classDef io fill:#F5F8FC,stroke:#326DA9,color:#142944;');
+  b.lines.push('  classDef loop fill:#FFFFFF,stroke:#284866,stroke-width:2px,color:#142944;');
+  b.lines.push('  classDef junction fill:#778FA8,stroke:#778FA8,color:#778FA8,width:10px;');
   for (const [shape, ids] of Object.entries(b.byShape)) {
     if (ids.length) b.lines.push(`  class ${ids.join(',')} ${shape};`);
   }

@@ -41,24 +41,22 @@
     #panel-output { grid-area: output; }
     #stage-tabs   { display: none; }
 
-    /* ===== 3画面: コード（左・縦長） / フローチャート / 実行結果 ===== */
+    /* ===== 3画面: 左にコードと実行結果、右にフローチャート ===== */
     body.layout-3 #workspace {
       grid-template-areas:
         "code flow"
-        "code output";
+        "output flow";
     }
     body.layout-3 #panel-blocks { display: none; }
 
     /* ===== 2画面: 左はタブで切り替え、右は実行結果 ===== */
     body.layout-2 #workspace {
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      grid-template-rows: auto minmax(0, 1fr);
-      grid-template-areas:
-        "tabs  output"
-        "stage output";
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-areas: "stage output";
     }
     body.layout-2 #stage-tabs {
-      grid-area: tabs;
+
       display: flex;
       align-items: center;
       gap: var(--sp-2);
@@ -69,9 +67,6 @@
     body.layout-2 #panel-blocks { grid-area: stage; }
     body.layout-2 .panel[data-stage]:not(.is-stage) { display: none; }
     body.layout-2 .panel[data-stage].is-stage { display: flex; }
-
-    #step-chip { display: none; }
-    body.step-mode #step-chip { display: inline-block; }
 
     /* ===== パネルの拡大 ===== */
     body.has-max #workspace {
@@ -107,18 +102,13 @@
       box-shadow: inset 0 -2px 0 var(--c-mark);
       font-weight: 700;
     }
-    #flowchart g.node.step-active > :is(rect, polygon, circle, ellipse, path) {
-      stroke: var(--c-mark) !important;
-      stroke-width: 3px !important;
-    }
 
     /* ===== 実行結果 ===== */
     #output-body { display: flex; flex-direction: column; }
     #output { flex: 1 1 auto; }
 
-    #step-panel { flex: 0 0 auto; border-bottom: 1px solid var(--c-line); background: var(--c-surface-2); }
-    .step-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2); }
-    .step-bar input[type='range'] { flex: 1 1 auto; min-width: 60px; }
+    .step-bar { display: flex; align-items: center; }
+    .step-bar input[type='range'] { flex: 1 1 auto; }
     #step-label { font: 700 var(--text-base) var(--font-mono); white-space: nowrap; color: var(--c-mark-deep); }
     .step-guide, .step-input-head {
       display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
@@ -128,33 +118,12 @@
     .step-guide strong, #input-source { color: var(--c-mark-deep); font-weight: 700; }
     .step-input-head { margin-bottom: var(--sp-1); align-items: center; }
     body.step-mode #step-inputs, body.step-mode #output-clear { display: none; }
-    body.step-mode #output-body { overflow-y: auto; }
-    body.step-mode #step-panel { display: flex; flex-direction: column; flex-shrink: 1; }
-    body.step-mode #output { flex: 1 0 4.5em; height: auto; padding-block: var(--sp-2); }
-    body.step-mode #step-vars { min-height: 5em; }
-    body.step-mode #panel-code .CodeMirror { font-size: var(--text-base); }
+    body.step-mode #output { padding-block: var(--sp-2); }
     body.step-mode .step-caption { font-size: var(--text-base); }
     @media (max-width: 600px) {
-      .step-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .step-bar .btn { padding-inline: 0; min-height: 36px; }
-      #step-slider { grid-row: 2; grid-column: 1 / 4; width: 100%; }
-      #step-label { grid-row: 2; grid-column: 4; justify-self: center; font-size: var(--text-sm); }
-      body.step-mode #step-vars { max-height: 13vh; }
-      body.step-mode #code-format { display: none; }
-      body.step-mode #step-chip, body.step-mode #code-symbols, body.step-mode .step-note { display: none; }
-      body.step-mode .step-caption { line-height: 1.4; }
+      body.step-mode .step-note { display: none; }
     }
-    #step-vars { max-height: 40vh; overflow: auto; padding: 0 var(--sp-2) var(--sp-2); }
-    #step-vars table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
-    #step-vars th, #step-vars td {
-      padding: 0.3em 0.5em;
-      border-bottom: 1px solid var(--c-line);
-      text-align: left;
-      vertical-align: top;
-    }
-    #step-vars th { width: 36%; color: var(--c-ink-2); font-weight: 600; }
-    #step-vars td { font-family: var(--font-mono); word-break: break-all; }
-    #step-vars tr.changed th, #step-vars tr.changed td { background: var(--c-warn-soft); }
+    #step-vars { overflow: auto; }
 
     #step-inputs { display: none; padding: var(--sp-2); border-top: 1px solid var(--c-line); }
     #step-inputs.is-visible { display: block; }
@@ -196,24 +165,6 @@
       html, body { overflow: auto; }
       #shell { height: auto; flex-direction: column; }
       .sidebar { flex-basis: auto; width: auto; border-right: none; border-bottom: 1px solid var(--c-line); }
-      /* コードの区画は下に記号ボタンが並ぶので、そのぶん高くとる */
-      #workspace {
-        grid-template-columns: 1fr;
-        grid-template-rows: clamp(420px, 58vh, 600px) repeat(3, clamp(340px, 50vh, 520px));
-        grid-template-areas: "code" "flow" "blocks" "output";
-      }
-      body.layout-3 #workspace {
-        grid-template-rows: clamp(420px, 58vh, 600px) repeat(2, clamp(340px, 50vh, 520px));
-        grid-template-areas: "code" "flow" "output";
-      }
-      body.layout-2 #workspace {
-        grid-template-columns: 1fr;
-        grid-template-rows: auto clamp(460px, 60vh, 620px) clamp(340px, 50vh, 520px);
-        grid-template-areas: "tabs" "stage" "output";
-      }
-      body.layout-2.step-mode:not(.has-max) #workspace {
-        grid-template-rows: auto clamp(260px, 34dvh, 440px) max(466px, 56dvh);
-      }
       /* 拡大したときは、狭い画面でも画面いっぱいに広げる */
       body.has-max #workspace {
         height: calc(100vh - var(--topbar-h));
@@ -223,6 +174,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="css/studio.css">
 </head>
 <body>
   <div id="loader" class="loader">
@@ -232,29 +184,37 @@
 
   <header class="topbar">
     <a class="dit-link" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）"><img src="dit-lab.png" alt="DIT-Lab" width="86" height="86"></a>
-    <button id="toggle-sidebar" class="btn sidebar-toggle" aria-expanded="false" data-label="ヒント"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 4h5a2 2 0 0 1 2 2v10a2 2 0 0 0-2-2H4z"/><path d="M16 4h-5a2 2 0 0 0-2 2v10a2 2 0 0 1 2-2h5z"/></svg><span class="sidebar-toggle-label">ヒント</span></button>
     <a class="brand" href="index.html">
       <span class="brand-name">easyCode<small class="author">Created by Dit-Lab,(Daiki ITO)</small><small>01 コーディング</small></span>
     </a>
-    <span class="topbar-divider"></span>
+    <div class="header-actions">
+      <button id="toggle-sidebar" class="btn sidebar-toggle" aria-expanded="false" data-label="ヒント"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 4h5a2 2 0 0 1 2 2v10a2 2 0 0 0-2-2H4z"/><path d="M16 4h-5a2 2 0 0 0-2 2v10a2 2 0 0 1 2-2h5z"/></svg><span class="sidebar-toggle-label">ヒント</span></button>
+      <button id="share-btn" aria-label="共有" class="btn" title="今のコードが入ったリンクを作って、他の人に渡せるようにします"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/><path d="M18 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/><path d="M18 15a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/><path d="m6 9 8-3M6 11l8 3"/></svg><span>共有</span></button>
+      <button id="clear-btn" aria-label="全消去" class="btn btn-danger btn-clear" title="コードとブロックをすべて消します"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 6h12"/><path d="M7 6V4h6v2"/><path d="M6 6l1 11h6l1-11"/></svg><span>全消去</span></button>
+    </div>
 
     <div class="topbar-tools">
       <button id="run-btn" class="btn btn-run" disabled><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg>実行</button>
       <button id="step-btn" class="btn btn-mark" disabled><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M5 4l7 6-7 6z"/><path d="M15 4v12"/></svg>ステップ実行</button>
-      <span class="topbar-divider"></span>
+      <div class="step-guide"><strong id="trace-source"></strong><span>← → で移動　Esc で終了</span></div>
+      <div id="stage-tabs">
+        <div class="tabs" role="tablist" aria-label="表示する内容">
+          <button type="button" data-stage="panel-code" role="tab" aria-selected="true"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 6 3 10l4 4"/><path d="m13 6 4 4-4 4"/></svg>コード</button>
+          <button type="button" data-stage="panel-flow" role="tab" aria-selected="false"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 3h6v3H7z"/><path d="M10 6v3"/><path d="M10 9l3 2.5-3 2.5-3-2.5z"/><path d="M10 14v3"/></svg>フローチャート</button>
+          <button type="button" data-stage="panel-blocks" role="tab" aria-selected="false"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 4h6v4H3z"/><path d="M5 8v3h8V8"/><path d="M11 11h6v4h-6z"/></svg>ブロック</button>
+        </div>
+      </div>
       <div class="tabs layout-switch" id="layout-switch" role="tablist" aria-label="画面の分け方">
         <button type="button" data-layout="4" role="tab" aria-selected="true"
                 title="4面：コード・図・ブロック・結果をすべて出す"
-                aria-label="4面（コード・図・ブロック・結果をすべて出す）">4面<span class="layout-hint">すべて</span></button>
+                aria-label="4面（コード・図・ブロック・結果をすべて出す）">4面<span class="layout-hint">ブロックも表示</span></button>
         <button type="button" data-layout="3" role="tab" aria-selected="false"
                 title="3面：コード・図・結果を出す（ブロックはしまう）"
-                aria-label="3面（コード・図・結果。ブロックはしまう）">3面<span class="layout-hint">ブロックなし</span></button>
+                aria-label="3面（コード・図・結果。ブロックはしまう）">3面<span class="layout-hint">コードと図</span></button>
         <button type="button" data-layout="2" role="tab" aria-selected="false"
                 title="2面：左はタブで切り替え、右は結果"
-                aria-label="2面（左はタブで切り替え、右は結果）">2面<span class="layout-hint">切り替え</span></button>
+                aria-label="2面（左はタブで切り替え、右は結果）">2面<span class="layout-hint">切替</span></button>
       </div>
-      <button id="share-btn" class="btn" title="今のコードが入ったリンクを作って、他の人に渡せるようにします"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/><path d="M18 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/><path d="M18 15a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/><path d="m6 9 8-3M6 11l8 3"/></svg>共有</button>
-      <button id="clear-btn" class="btn btn-danger btn-clear" title="コードとブロックをすべて消します"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 6h12"/><path d="M7 6V4h6v2"/><path d="M6 6l1 11h6l1-11"/></svg>全消去</button>
     </div>
 
     <div class="topbar-end">
@@ -276,8 +236,8 @@
         <summary><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M10 3a5 5 0 0 0-3 9v2h6v-2a5 5 0 0 0-3-9z"/><path d="M8 17h4"/></svg>初めての人へ</summary>
         <div class="expander-body stack">
           <p>はじめての方は<a href="lessons.html">レッスンで文字を表示する</a>ところから試せます。</p>
-          <p>A に Python を書くと、B に処理の流れ、C に対応するブロックが表示されます。C の道具箱からブロックを置いても、A のコードが変わります。</p>
-          <p>「実行」を押すと、D に結果が出ます。「ステップ実行」では、1 行ずつ変数の値を確かめられます。</p>
+          <p>何が表示されるか予想して「実行」を押します。違っていたら「ステップ実行」で、どの行で値が変わるか確かめましょう。</p>
+          <p>Python を書くと処理の流れが図になります。「4面」や「ブロック」を選べば、ブロックを動かしてコードを変えることもできます。</p>
           <p>記号が打ちにくいときは、コードの下の記号ボタンを押すと入ります。「？ 記号の打ち方」でキーの場所も分かります。</p>
           <p>書いたものは、このブラウザに自動で保存されます。</p>
         </div>
@@ -303,7 +263,7 @@
         <summary><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M5 4l7 6-7 6z"/><path d="M15 4v12"/></svg>ステップ実行とは</summary>
         <div class="expander-body stack">
           <p>プログラムを1行ずつたどって、そのときの変数の値と出力を確かめられます。</p>
-          <p>実行中は画面が2つに分かれ、左側でコード・フローチャート・ブロックを切り替えられます。</p>
+          <p>「済」は動いた行、「次」はこれから動く行です。図の矢印にある数字はコードの行番号です。</p>
         </div>
       </details>
       <details class="expander">
@@ -313,28 +273,24 @@
     </aside>
 
     <div id="workspace">
-      <!-- ステップ実行中に出る、左側の切り替えタブ -->
-      <div id="stage-tabs">
-        <span class="chip is-warn" id="step-chip">ステップ実行中</span>
-        <div class="tabs" role="tablist">
-          <button type="button" data-stage="panel-code" role="tab" aria-selected="true"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 6 3 10l4 4"/><path d="m13 6 4 4-4 4"/></svg>コード</button>
-          <button type="button" data-stage="panel-flow" role="tab" aria-selected="false"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 3h6v3H7z"/><path d="M10 6v3"/><path d="M10 9l3 2.5-3 2.5-3-2.5z"/><path d="M10 14v3"/></svg>フローチャート</button>
-          <button type="button" data-stage="panel-blocks" role="tab" aria-selected="false"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 4h6v4H3z"/><path d="M5 8v3h8V8"/><path d="M11 11h6v4h-6z"/></svg>ブロック</button>
-        </div>
-      </div>
 
       <!-- 左上: Python コード -->
       <section class="panel" id="panel-code" data-stage>
         <div class="panel-head">
-          <span class="panel-title"><span class="lane">A</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 6 3 10l4 4"/><path d="m13 6 4 4-4 4"/></svg>Python コード <span class="chip is-live" id="sync-chip">ブロックと連動中</span></span>
-          <span class="panel-tools">
+          <span class="panel-title"><span class="lane">A</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 6 3 10l4 4"/><path d="m13 6 4 4-4 4"/></svg><span>Python<span class="code-label"> コード</span></span> <span class="chip is-live" id="sync-chip">ブロックと連動中</span></span>
+          <div class="panel-tools">
             <button class="tool-btn" id="code-undo" title="元に戻す（Ctrl+Z）" aria-label="コードを元に戻す"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 9h8a4 4 0 1 1 0 8H8"/><path d="M7 6 4 9l3 3"/></svg><span class="touch-label">戻す</span></button>
             <button class="tool-btn" id="code-redo" title="やり直す（Ctrl+Shift+Z）" aria-label="コードをやり直す"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M16 9H8a4 4 0 1 0 0 8h4"/><path d="m13 6 3 3-3 3"/></svg><span class="touch-label">やり直す</span></button>
-            <button class="tool-btn" id="code-download" title="作ったコードをファイルに保存">保存 .py</button>
-            <button class="tool-btn" id="code-format" title="インデントを 4 文字ずつに揃え、記号の前後の空白も整えます"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 5h14M3 10h9M3 15h12"/></svg>整形</button>
-            <button class="tool-btn" id="code-copy" title="コードをコピー"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 3h8v10H7z"/><path d="M4 7v10h8"/></svg>コピー</button>
+            <button class="tool-btn" id="code-download" aria-label="Python を保存" title="作ったコードをファイルに保存">保存 .py</button>
+            <details class="tool-menu">
+              <summary class="tool-btn" aria-label="コードの操作" title="コードの操作"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h.5m6.25 0h.5m6.25 0h.5" stroke-width="3"/></svg></summary>
+              <div id="code-options" class="more-tools">
+                <button class="tool-btn" id="code-format" title="インデントを 4 文字ずつに揃え、記号の前後の空白も整えます"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 5h14M3 10h9M3 15h12"/></svg>整形</button>
+                <button class="tool-btn" id="code-copy" title="コードをコピー"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 3h8v10H7z"/><path d="M4 7v10h8"/></svg>コピー</button>
+              </div>
+            </details>
             <button class="tool-btn panel-max" data-panel="panel-code" title="このパネルを大きく表示"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 8V4h4M16 12v4h-4"/></svg></button>
-          </span>
+          </div>
         </div>
         <div class="panel-body"><textarea id="code"></textarea></div>
         <!-- 記号ボタン（symbolbar.js が作る） -->
@@ -344,17 +300,22 @@
       <!-- 右上: フローチャート -->
       <section class="panel" id="panel-flow" data-stage>
         <div class="panel-head">
-          <span class="panel-title"><span class="lane">B</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 3h6v3H7z"/><path d="M10 6v3"/><path d="M10 9l3 2.5-3 2.5-3-2.5z"/><path d="M10 14v3"/></svg>フローチャート</span>
-          <span class="panel-tools">
-            <button class="tool-btn is-on" id="flow-language" title="ラベルの書き方を切り替えます"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 4h12"/><path d="M6 4v12"/><path d="M9 8h7M9 12h5"/></svg>日本語表記</button>
-            <button class="tool-btn" id="flow-zoom-out" title="図を小さくします" aria-label="図を小さくする"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 10h12"/></svg></button>
-            <button class="tool-btn" id="flow-zoom-in" title="図を大きくします" aria-label="図を大きくする"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg></button>
-            <button class="tool-btn" id="flow-save-png" title="今の図を画像（PNG）として保存します" aria-label="図を画像で保存する"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M10 3v9M6.5 8.5 10 12l3.5-3.5"/><path d="M4 15h12"/></svg>画像</button>
-            <button class="tool-btn is-on" id="flow-fit" title="図の大きさを切り替えます"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 8V4h4M16 12v4h-4"/></svg>全体を表示</button>
-          <button class="tool-btn" id="flow-ktph" title="今書いているコードを、共通テストの表記で見ます"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 4h12"/><path d="M6 4v12"/><path d="M9 8h7M9 12h5"/></svg>共通テスト表記</button>
-          <button class="tool-btn" id="flow-refresh" title="描き直します"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M16 8A6 6 0 1 0 16 12"/><path d="M16 4v4h-4"/></svg>更新</button>
+          <span class="panel-title"><span class="lane">B</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 3h6v3H7z"/><path d="M10 6v3"/><path d="M10 9l3 2.5-3 2.5-3-2.5z"/><path d="M10 14v3"/></svg><span id="flow-title">フローチャート</span> <span id="flow-position"></span></span>
+          <div class="panel-tools">
+          <button class="tool-btn" id="flow-ktph" title="今書いているコードを、共通テストの表記で見ます"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 4h12"/><path d="M6 4v12"/><path d="M9 8h7M9 12h5"/></svg><span>共通テスト表記</span></button>
+          <button class="tool-btn" id="flow-refresh" aria-label="図を更新" title="描き直します"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M16 8A6 6 0 1 0 16 12"/><path d="M16 4v4h-4"/></svg></button>
+            <details class="tool-menu">
+              <summary class="tool-btn" aria-label="図の操作" title="図の操作"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h.5m6.25 0h.5m6.25 0h.5" stroke-width="3"/></svg></summary>
+              <div id="flow-options" class="more-tools">
+                <button class="tool-btn is-on" id="flow-language" title="ラベルの書き方を切り替えます"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 4h12"/><path d="M6 4v12"/><path d="M9 8h7M9 12h5"/></svg>日本語表記</button>
+                <button class="tool-btn is-on" id="flow-fit" title="図の大きさを切り替えます"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 8V4h4M16 12v4h-4"/></svg>全体を表示</button>
+                <button class="tool-btn" id="flow-zoom-out" title="図を小さくします" aria-label="図を小さくする"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 10h12"/></svg></button>
+                <button class="tool-btn" id="flow-zoom-in" title="図を大きくします" aria-label="図を大きくする"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg></button>
+                <button class="tool-btn" id="flow-save-png" title="今の図を画像（PNG）として保存します" aria-label="図を画像で保存する"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M10 3v9M6.5 8.5 10 12l3.5-3.5"/><path d="M4 15h12"/></svg>画像</button>
+              </div>
+            </details>
             <button class="tool-btn panel-max" data-panel="panel-flow" title="このパネルを大きく表示"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 8V4h4M16 12v4h-4"/></svg></button>
-          </span>
+          </div>
         </div>
         <div class="panel-body" id="flow-body">
           <div id="flowchart"><div class="empty-state"><span class="big"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M7 3h6v3H7z"/><path d="M10 6v3"/><path d="M10 9l3 2.5-3 2.5-3-2.5z"/><path d="M10 14v3"/></svg></span>コードを書くと流れが図になります</div></div>
@@ -364,13 +325,18 @@
       <!-- 左下: ブロックエディタ -->
       <section class="panel" id="panel-blocks" data-stage>
         <div class="panel-head">
-          <span class="panel-title"><span class="lane">C</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 4h6v4H3z"/><path d="M5 8v3h8V8"/><path d="M11 11h6v4h-6z"/></svg>ブロックエディタ</span>
-          <span class="panel-tools">
+          <span class="panel-title"><span class="lane">C</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 4h6v4H3z"/><path d="M5 8v3h8V8"/><path d="M11 11h6v4h-6z"/></svg>ブロック <span id="block-position"></span></span>
+          <div class="panel-tools">
             <button class="tool-btn" id="blocks-undo" title="元に戻す" aria-label="ブロックを元に戻す"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 9h8a4 4 0 1 1 0 8H8"/><path d="M7 6 4 9l3 3"/></svg><span class="touch-label">戻す</span></button>
             <button class="tool-btn" id="blocks-redo" title="やり直す" aria-label="ブロックをやり直す"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M16 9H8a4 4 0 1 0 0 8h4"/><path d="m13 6 3 3-3 3"/></svg><span class="touch-label">やり直す</span></button>
             <button class="tool-btn" id="blocks-tidy" title="ブロックを整列して画面に収めます"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 4h14M3 10h14M3 16h14"/><path d="M6 4v12M14 4v12"/></svg>整列</button>
+            <details class="tool-menu">
+              <summary class="tool-btn" aria-label="ブロックの操作" title="ブロックの操作"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h.5m6.25 0h.5m6.25 0h.5" stroke-width="3"/></svg></summary>
+              <div id="blocks-options" class="more-tools">
+              </div>
+            </details>
             <button class="tool-btn panel-max" data-panel="panel-blocks" title="このパネルを大きく表示"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 8V4h4M16 12v4h-4"/></svg></button>
-          </span>
+          </div>
         </div>
         <div class="panel-body"><div id="blockly-area"></div></div>
       </section>
@@ -378,16 +344,22 @@
       <!-- 右下: 実行結果 -->
       <section class="panel" id="panel-output">
         <div class="panel-head">
-          <span class="panel-title"><span class="lane">D</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg>実行結果</span>
-          <span class="panel-tools">
-            <button class="tool-btn" id="output-clear" title="実行結果を消す"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 16h14"/><path d="M6 13 12 4l4 3-6 9z"/></svg>消去</button>
+          <span class="panel-title"><span class="lane">D</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><span class="run-title">実行結果</span><span class="trace-title">実行の記録</span><span id="run-state" role="status"></span></span>
+          <div class="panel-tools">
+            <button type="button" class="tool-btn" id="locate-error" hidden></button>
+            <button type="button" class="tool-btn" id="edit-code">編集へ</button>
+            <button class="tool-btn" id="output-clear" aria-label="実行結果を消す" title="実行結果を消す"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 16h14"/><path d="M6 13 12 4l4 3-6 9z"/></svg>消去</button>
+            <details class="tool-menu">
+              <summary class="tool-btn" aria-label="出力の操作" title="出力の操作"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h.5m6.25 0h.5m6.25 0h.5" stroke-width="3"/></svg></summary>
+              <div id="output-options" class="more-tools">
+              </div>
+            </details>
             <button class="tool-btn panel-max" data-panel="panel-output" title="このパネルを大きく表示"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 8V4h4M16 12v4h-4"/></svg></button>
-          </span>
+          </div>
         </div>
         <div class="panel-body" id="output-body">
           <div id="step-panel" hidden>
-            <div class="step-guide"><strong id="trace-source"></strong><span>← → で移動　Esc で終了</span></div>
-            <div class="step-bar">
+            <div class="step-bar" role="group" aria-label="実行位置を移動">
               <button id="step-first" class="btn btn-quiet btn-sm" title="最初へ（Home）"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M15 4l-7 6 7 6z"/><path d="M5 4v12"/></svg>最初</button>
               <button id="step-prev" class="btn btn-quiet btn-sm" title="1つ戻る（←）"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M13 4l-7 6 7 6z"/></svg>戻る</button>
               <button id="step-next" class="btn btn-mark btn-sm" title="1つ進む（→）">進む<svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg></button>
@@ -396,18 +368,19 @@
               <button id="step-exit" class="btn btn-danger btn-sm" title="通常の画面に戻ります"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M5 5h10v10H5z"/></svg>終了</button>
             </div>
             <div id="step-caption" class="step-caption" aria-live="polite" aria-atomic="true"></div>
-            <div id="step-vars"></div>
+            <div class="trace-values"><h3>変数</h3><div id="step-vars"></div></div>
           </div>
 
+          <h3 class="trace-output">出力</h3>
           <pre id="output" class="console" role="log" aria-live="polite" aria-label="実行結果">「実行」で動かし、「ステップ実行」で1行ずつ確かめられます</pre>
 
           <div id="step-inputs">
             <div class="step-input-head">
-              <label for="step-input-values">ステップ実行の入力（1 行に 1 つ）</label>
+              <label for="step-input-values">ステップ用の入力（1行に1つ）</label>
               <span id="input-source"></span>
               <button id="reuse-inputs" type="button" class="btn btn-sm" style="display:none">前の手入力を使う</button>
             </div>
-            <textarea id="step-input-values" rows="2" placeholder="たろう&#10;12"></textarea>
+            <textarea id="step-input-values" rows="1" placeholder="例　青空"></textarea>
           </div>
 
           <div id="runtime-input-container">

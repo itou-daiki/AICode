@@ -225,10 +225,15 @@ function hideToast() {
 export function watchTopbarHeight() {
   const bar = document.querySelector('.topbar');
   if (!bar || typeof ResizeObserver === 'undefined') return;
+  let previous = 0;
   const apply = () => {
-    document.documentElement.style.setProperty('--topbar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    const height = Math.ceil(bar.getBoundingClientRect().height);
+    if (height === previous) return;
+    previous = height;
+    document.documentElement.style.setProperty('--topbar-h', `${height}px`);
   };
-  new ResizeObserver(apply).observe(bar);
+  // 幅の切り替えで他の欄も同時にリサイズされる。通知の途中で共通の高さを変えない。
+  new ResizeObserver(() => requestAnimationFrame(apply)).observe(bar);
   apply();
 }
 
@@ -439,6 +444,7 @@ export function initMaximize(onChange) {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && document.body.classList.contains('has-max')) {
+      e.preventDefault();
       apply(null, false);
     }
   });
@@ -974,8 +980,8 @@ export function addCodeZoom(editors, tools) {
     what: 'コードの字',
     onApply: (zoom) => {
       for (const cm of editors) {
-        // .CodeMirror の字の大きさ（--text-sm）に倍率をかける。字下げの塗りやまとまりの罫は ch で決めているので、同時に大きくなる
-        cm.getWrapperElement().style.fontSize = zoom === 100 ? '' : `calc(var(--text-sm) * ${zoom / 100})`;
+        // 各画面の文字サイズに倍率をかける。字下げの塗りやまとまりの罫は ch で決めているので、同時に大きくなる
+        cm.getWrapperElement().style.fontSize = zoom === 100 ? '' : `calc(var(--editor-size, var(--text-sm)) * ${zoom / 100})`;
         cm.refresh();
       }
     },

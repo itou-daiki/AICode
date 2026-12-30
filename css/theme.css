@@ -1,47 +1,49 @@
+@import "./dit-foundation.css";
+
 /* easyCode — コード・図・ブロック・実行結果の共通テーマ */
 :root {
   /* --- 地：白い背景 ---
      教室のプロジェクターに映す前提。標準は明るい地。 */
-  --c-paper:         #FFFFFF;  /* 紙 */
-  --c-paper-2:       #F6F9FD;  /* 一段沈めた面（凡例・見出しの帯） */
-  --c-paper-3:       #EAF3FF;  /* さらに沈めた面（コードの地） */
-  --c-rule:          #DBE4EF;  /* 方眼の主罫 */
+  --c-paper:         var(--dit-paper);  /* 紙 */
+  --c-paper-2:       var(--dit-ground);  /* 一段沈めた面（凡例・見出しの帯） */
+  --c-paper-3:       var(--dit-selected);  /* さらに沈めた面（コードの地） */
+  --c-rule:          var(--dit-line);  /* 方眼の主罫 */
   --c-rule-faint:    #E7EEF6;  /* 方眼の細罫（8px） */
   --c-rule-major:    #C6D4E5;  /* 方眼の主罫（32px）。投影しても残る */
 
   /* --- 墨：文字 --- */
-  --c-ink:           #17202C;
+  --c-ink:           var(--dit-ink);
   --c-ink-2:         #384B61;
-  --c-ink-3:         #556070;  /* 薄墨。小さい字でも 5:1 以上 */
+  --c-ink-3:         var(--dit-muted);  /* 薄墨。小さい字でも 5:1 以上 */
   --c-ink-on-mark:   #FFFFFF;  /* 青の面に抜く白 */
 
   /* --- 青：ただ 1 色の信号 ---
      いま動いているもの、いま選ばれているもの、主となる操作。
      正誤や種類は色で表さない（線の描き分けで表す）。 */
-  --c-mark:          #106CC6;
-  --c-mark-deep:     #0F5FA8;  /* 押し込んだとき */
-  --c-mark-faint:    #EAF4FF;  /* 青の面をごく薄く敷く */
+  --c-mark:          var(--dit-blue);
+  --c-mark-deep:     var(--dit-deep);  /* 押し込んだとき */
+  --c-mark-faint:    var(--dit-selected);  /* 青の面をごく薄く敷く */
 
   /* --- 例外の 2 色 ---
      線の描き分けだけでは危ういところにだけ使う。面には使わない。 */
   --c-hold:          #7A5F18;  /* 保留・注意（細線と文字だけ）。沈めた面の上でも 5:1 以上 */
-  --c-control-line:  #78879A;  /* 入力欄など、押せる・打てる部品の縁。面との差 3:1 以上 */
+  --c-control-line:  var(--dit-border);  /* 入力欄など、押せる・打てる部品の縁。面との差 3:1 以上 */
   --c-void:          #556070;  /* 無効・未着手（墨の薄い方） */
 
   /* --- コード面（明るい配色） --- */
-  --c-code-bg:       #F6F9FD;
+  --c-code-bg:       var(--dit-paper);
   --c-code-gutter:   #556070;  /* 行番号。紙の上で 5:1 以上 */
-  --c-code-ink:      #17202C;
+  --c-code-ink:      var(--dit-ink);
   --c-code-keyword:  #A32B1E;
   --c-code-string:   #2F6B3A;
   --c-code-number:   #1F4E79;
   --c-code-comment:  #5A5F63;
-  --c-code-line:     #E1EDFB;
+  --c-code-line:     var(--dit-selected);
 
   /* --- 書体 ---
      BIZ UD 系は、日本の教材と役所の文書のための書体。この題材の世界の物。
      Archivo Narrow は番号と凡例のための、詰まったグロテスク。 */
-  --font-sans: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic', Meiryo, sans-serif;
+  --font-sans: var(--dit-ui);
   --font-grid: 'BIZ UDGothic', 'Hiragino Sans', monospace;  /* 全角がマスに揃う */
   --font-label: 'Archivo Narrow', 'BIZ UDGothic', sans-serif;
   --font-mono: 'Sometype Mono', 'BIZ UDGothic', ui-monospace, monospace;
@@ -1795,13 +1797,13 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
 .dit-link:hover { outline: 1px solid #106cc6; }
 
 .topbar { --topbar-min: 64px; column-gap: .45rem; }
-.topbar .brand-name { font: 700 1.38rem/1.2 var(--font-sans); letter-spacing: -.035em; color: var(--c-mark-deep); border: 0; }
+.topbar .brand-name { font: 700 30px/1.2 var(--font-sans); letter-spacing: -.025em; color: var(--dit-blue); border: 0; }
 .brand small { display: none; }
-.topbar .brand-name .author { text-transform: none; display: block; font: 400 10px/1.35 var(--font-sans); color: var(--c-ink); letter-spacing: 0; white-space: normal; }
+.topbar .brand-name .author { text-transform: none; display: block; font: 400 11px/1.35 var(--font-sans); color: var(--c-ink); letter-spacing: 0; white-space: normal; }
 .topbar .brand { order: -1; }
 #panel-code .panel-head, #panel-code .panel-tools { flex-wrap: wrap; row-gap: 4px; }
 .topbar .dit-link { order: -2; }
-.topbar .btn { border-radius: 5px; min-height: 34px; }
+.topbar .btn { border-radius: var(--dit-radius); min-height: 36px; }
 .topbar .btn-run:hover:not(:disabled) { background: var(--c-mark-deep); color: var(--c-paper); }
 .topbar .btn-run:disabled { background: var(--c-paper-3); color: var(--c-void); }
 .topbar-tools:empty { display: none; }
@@ -1835,6 +1837,9 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
 @media screen and (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
+    --dit-ink: #edf5ff; --dit-blue: #87c4ff; --dit-deep: #a5d3ff; --dit-muted: #aec1d7;
+    --dit-line: #394c65; --dit-paper: #101b2a; --dit-ground: #19283c; --dit-selected: #234066;
+    --dit-accent: #ffb87a; --dit-focus: #a5d3ff; --dit-border: #90a4bb;
     --c-paper: #101b2a; --c-paper-2: #19283c; --c-paper-3: #22354e;
     --c-ink: #edf5ff; --c-ink-2: #d3e0f1; --c-ink-3: #aec1d7; --c-ink-on-mark: #0d1b30;
     --c-control-line: #90a4bb; --c-void: #afc2d6; --c-hold: #f7ca71;
@@ -1850,4 +1855,59 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
   .blocklyMainBackground { fill: var(--c-paper-3); }
   #flowchart svg { background: #fff; border-radius: 3px; }
   .step-line-gutter .CodeMirror-linenumber { color: var(--c-ink-on-mark); }
+}
+
+/* Dit-Lab の共通操作。小さい補助ボタンと主操作を区別する。 */
+.topbar .brand-name .author { color: var(--dit-muted); }
+.btn, .tool-btn, .text-input, input[type=text], textarea { border-radius: var(--dit-radius); }
+:is(.btn, .tool-btn, .tabs button, .mode-switch a, summary, input, textarea):focus-visible {
+  outline: 3px solid var(--dit-focus);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px var(--c-paper);
+}
+:is(.topbar, .panel, #program-col) .btn-run,
+#runtime-input-submit, .step-bar #step-next {
+  min-height: 44px;
+  background: var(--dit-blue);
+  border-color: var(--dit-blue);
+  color: var(--c-ink-on-mark);
+  border-radius: var(--dit-radius);
+  font-weight: 700;
+}
+:is(.topbar, .panel, #program-col) .btn-run:hover:not(:disabled),
+#runtime-input-submit:hover, .step-bar #step-next:hover:not(:disabled) {
+  background: var(--dit-deep); color: var(--c-ink-on-mark);
+}
+.step-bar #step-next:disabled, .topbar .btn-run:disabled {
+  background: var(--dit-ground); border-color: var(--dit-line); color: var(--dit-muted);
+}
+.tabs button[aria-selected=true], .mode-switch a[aria-current=page] {
+  background: var(--dit-selected); color: var(--dit-deep); font-weight: 700;
+}
+.run-error {
+  display: block; border-inline-start: 4px solid var(--c-bad); padding: 8px 12px;
+  background: var(--c-bad-soft); color: var(--c-ink); line-height: 1.55;
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.run-error::first-line { font-weight: 700; color: var(--c-bad); }
+.console .console-input { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.CodeMirror-linebackground.step-fault { background: var(--c-bad-soft); border-bottom-color: var(--c-bad); }
+.step-line-gutter .CodeMirror-linenumber::before { content: "▶"; margin-inline-end: .2em; font-size: .72em; }
+.step-fault-gutter .CodeMirror-linenumber::before { content: "! "; }
+.var-value, .var-item-value, .var-trail, .step-bar, .test-table { font-variant-numeric: tabular-nums; }
+#flowchart g.node.step-active > :is(rect, polygon, circle, ellipse, path) {
+  fill: var(--dit-selected) !important; stroke: var(--dit-blue) !important; stroke-width: 3px !important;
+}
+#flowchart g.node.step-active .nodeLabel { font-weight: 700; }
+@media (max-width: 740px) {
+  .topbar .brand-name { font-size: 22px; }
+  .topbar .brand-name .author { font-size: 10px; }
+  .topbar .dit-link { width: 38px; height: 44px; margin-right: 6px; }
+  .dit-link img { width: 69px; height: 69px; }
+}
+@media (prefers-color-scheme: dark) {
+  #flowchart g.node.step-active > :is(rect, polygon, circle, ellipse, path) { fill: #e8f2ff !important; stroke: #075bb8 !important; }
+}
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight !important; }
 }

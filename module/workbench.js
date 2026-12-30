@@ -426,6 +426,12 @@ export function createWorkbench(options) {
     showingExam = !showingExam;
     notation.classList.toggle('is-on', showingExam);
     notation.setAttribute('aria-pressed', String(showingExam));
+    const heading = document.getElementById('flow-title');
+    if (heading) {
+      heading.textContent = showingExam ? '共通テスト表記' : 'フローチャート';
+      notation.querySelector('span').textContent = showingExam ? '図に戻す' : '共通テスト表記';
+      notation.title = showingExam ? 'フローチャートに戻します' : '今書いているコードを、共通テストの表記で見ます';
+    }
     for (const id of ['flow-language', 'flow-fit', 'flow-zoom-in', 'flow-zoom-out', 'flow-save-png']) {
       const button = document.getElementById(id);
       if (button) button.disabled = showingExam;
@@ -575,17 +581,25 @@ export function createWorkbench(options) {
       }, 120)).observe(flowHost);
     }
     const blocklyHost = document.getElementById(blocklyId);
-    // ResizeObserver の知らせは、大きさが決まったあとに来るので、その場で合わせ直してよい
-    // （入れ物の大きさは CSS で決まっていて、中を変えても入れ物は変わらないので、繰り返しにならない）
+    // タブと画面幅を一緒に切り替えるとエディタとブロックの寸法が同時に変わる。
+    // 通知中の描画で別の欄の再計測を発生させないよう、更新は次フレームにまとめる。
     const resizeBlocks = () => {
       if (!blocklyHost || !blocklyHost.offsetWidth || !blocklyHost.offsetHeight) return;
       Blockly.svgResize(workspace);
       if (blocksFitPending) fitBlocks();
       else if (activeBlockLine) highlightBlockLine(activeBlockLine);
     };
-    if (blocklyHost) new ResizeObserver(resizeBlocks).observe(blocklyHost);
     const editorHost = editor.getWrapperElement().parentElement;
-    if (editorHost) new ResizeObserver(() => { if (editorHost.offsetHeight) editor.refresh(); }).observe(editorHost);
+    const panels = new ResizeObserver(entries => {
+      requestAnimationFrame(() => {
+        for (const entry of entries) {
+          if (entry.target === blocklyHost) resizeBlocks();
+          if (entry.target === editorHost && editorHost.offsetHeight) editor.refresh();
+        }
+      });
+    });
+    if (blocklyHost) panels.observe(blocklyHost);
+    if (editorHost) panels.observe(editorHost);
   }
 
   /* ---------- 整形 ---------- */
@@ -650,7 +664,10 @@ export function createWorkbench(options) {
         first = first || block;
       }
     }
-    if (first && document.getElementById(blocklyId).offsetWidth) {
+    // 隠れていた欄を開いた直後は、まだ全体の自動整列が残っている。
+    // このとき倍率を確定すると、後続の zoomToFit で注目行まで縮小される。
+    // 整列が済んだら fitBlocks から同じ行で呼び直す。
+    if (first && !blocksFitPending && document.getElementById(blocklyId).offsetWidth) {
       try {
         // 子や後続を含むブロック全体の中央では、入れ子の条件が枠外になる。
         // ヘッダーの左端と上端を守り、値を読むための余白を残す。
