@@ -214,6 +214,22 @@ export function renderStepOutput(element, output, newOutput, { before = '', afte
   if (after) element.append(output && !output.endsWith('\n') ? after : after.trimStart());
 }
 
+// 終了した位置までの出力を残す。印を出力そのものに結び付ければ、
+// 編集・消去・問題移動などで出力を置き換えたときに「途中」も一緒に消える。
+export function finishStepOutput(element, step) {
+  const current = step.list[step.index];
+  if (!current || !element.hasChildNodes()) return;
+  const mark = element.querySelector('.step-output-new');
+  if (mark) mark.replaceWith(...mark.childNodes);
+  const finished = current.event === 'end' ||
+    (current.event === 'return' && current.func === '<module>');
+  if (finished && !step.truncated && !step.list.at(-1).needsInput) return;
+  const partial = document.createElement('span');
+  partial.className = 'step-partial';
+  partial.append(...element.childNodes);
+  element.append(partial);
+}
+
 /** 原因を探す視点だけを添える。直す式や入力値は提示しない。 */
 export function traceErrorText(error) {
   if (/^IndexError: (list|string|tuple) index out of range/.test(error)) {

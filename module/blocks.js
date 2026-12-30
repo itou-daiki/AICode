@@ -6,7 +6,7 @@
 import { createWorkbench } from './workbench.js';
 import { recordTrace, namesInLine } from './stepper.js';
 import {
-  describeStep, renderStepCaption, renderStepOutput, markStepLines, renderVariables,
+  describeStep, renderStepCaption, renderStepOutput, finishStepOutput, markStepLines, renderVariables,
   explainLine, annotateStep, variableHistory, showRunError, traceErrorText,
 } from './stepview.js';
 import { showBlockAt } from './blockscope.js';
@@ -358,6 +358,7 @@ async function startStepMode() {
     setIconLabel($('run-btn'), 'run', '通常実行');
     setLayout('2', false);
     stageTabs.select(compact.matches ? 'panel-code' : 'panel-flow');
+    bench.renderFlowchart();
 
     $('step-panel').hidden = false;
     const slider = $('step-slider');
@@ -382,6 +383,7 @@ async function startStepMode() {
 /** ステップ実行を終える */
 function exitStepMode() {
   if (!step.active) return;
+  finishStepOutput($('output'), step);
   step.active = false;
   step.list = [];
   document.body.classList.remove('step-mode');
@@ -404,6 +406,7 @@ function exitStepMode() {
   bench.blockScope.pause(false);
   bench.highlightFlowLine(null);
   bench.highlightBlockLine(null);
+  bench.renderFlowchart();
   bench.refreshLayout();
 }
 

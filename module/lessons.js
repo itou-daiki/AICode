@@ -36,7 +36,7 @@ import {
 } from './lessons-progress.js';
 import { namesInLine } from './stepper.js';
 import {
-  describeStep, renderStepCaption, renderStepOutput, markStepLines, renderVariables,
+  describeStep, renderStepCaption, renderStepOutput, finishStepOutput, markStepLines, renderVariables,
   explainLine, annotateStep, variableHistory, showRunError, traceErrorText,
 } from './stepview.js';
 import { attachBlockScope, showBlockAt } from './blockscope.js';
@@ -227,6 +227,13 @@ function comparePrediction(output, variable) {
     : '予想と違いました。どの行で値が変わったか、ステップ実行で確かめましょう。');
 }
 
+// 隠れたタブにも通常の図とステップ用の図を取り違えて残さない。
+function resetTraceFlow() {
+  $('flowchart').replaceChildren();
+  flowLines = {};
+  if (tabs.current() === 'flow') syncViews.flush();
+}
+
 /** 表記のビューとフローチャートを、今のコードに合わせる */
 const syncViews = debounce(() => {
   const code = currentCode();
@@ -245,8 +252,9 @@ const syncViews = debounce(() => {
   }
 
   if (tabs && tabs.current() === 'flow') {
-    const isCurrent = () => tabs.current() === 'flow' && currentCode() === code;
-    renderFlowchart($('flowchart'), code, { isCurrent }).then((result) => {
+    const tracing = step.active;
+    const isCurrent = () => tabs.current() === 'flow' && currentCode() === code && step.active === tracing;
+    renderFlowchart($('flowchart'), code, { isCurrent, tracing }).then((result) => {
       if (!isCurrent()) return;
       flowLines = result.lineByNode;
       if (step.active && tabs.current() === 'flow') highlightFlowLine($('flowchart'), flowLines, step.next);
@@ -1149,6 +1157,7 @@ async function startStepMode() {
     step.truncated = trace.truncated;
 
     document.body.classList.add('step-mode');
+    resetTraceFlow();
     $('step-panel').style.display = '';
     $('output-body').scrollTop = 0;
     $('step-slider').max = String(trace.steps.length - 1);
@@ -1266,7 +1275,11 @@ function showStep(index) {
 
 function exitStepMode() {
   document.body.classList.remove('step-mode');
-  step.active = false;
+  if (step.active) {
+    finishStepOutput($('output'), step);
+    step.active = false;
+    resetTraceFlow();
+  }
   step.list = [];
   $('step-panel').style.display = 'none';
   $('step-slider').value = '0';
@@ -1278,7 +1291,6 @@ function exitStepMode() {
   annotateStep(editorKtph, null);
   if (pyScope) pyScope.pause(false);
   if ($('step-caption')) $('step-caption').replaceChildren();
-  highlightFlowLine($('flowchart'), flowLines, 0);
   drawPairMark(0);
 }
 

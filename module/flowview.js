@@ -80,13 +80,14 @@ function exclusive(task) {
  * @param {boolean} [options.japanese] やさしい日本語にするか
  * @param {boolean} [options.fit] パネルに収めるか
  * @param {boolean} [options.sketch] スケッチのコードとして読むか
+ * @param {boolean} [options.tracing] ステップ実行中か
  * @returns {Promise<{lineByNode: object, message: string|null}>}
  */
 export async function renderFlowchart(container, python, options = {}) {
-  const { japanese = true, fit = true, sketch = false } = options;
+  const { fit = true } = options;
   if (!container) return { lineByNode: {}, message: null };
 
-  const result = pythonToMermaid(python, { japanese, sketch });
+  const result = pythonToMermaid(python, options);
 
   if (!result.definition) {
     // 文章は textContent で入れる（HTML として解釈させない）
@@ -253,9 +254,12 @@ export function highlightFlowLine(container, lineByNode, line) {
   if (active && scroller) {
     const node = (active.querySelector('.label') || active).getBoundingClientRect();
     const box = scroller.getBoundingClientRect();
-    if (node.top < box.top + 16 || node.bottom > box.bottom - 16) {
-      scroller.scrollTop += node.top - box.top - (box.height - node.height) / 2;
-    }
+    // ひし形の途中で切れないよう、収まるときは文字だけでなく図形全体を見せる。
+    const shape = active.getBoundingClientRect();
+    const target = shape.height + 32 <= box.height ? shape : node;
+    const gap = Math.min(32, (box.height - target.height) / 2);
+    if (target.top < box.top + 16) scroller.scrollTop += target.top - box.top - gap;
+    else if (target.bottom > box.bottom - 16) scroller.scrollTop += target.bottom - box.bottom + gap;
     if (node.left < box.left + 12 || node.right > box.right - 12) {
       scroller.scrollLeft += node.left - box.left - Math.max(12, (box.width - node.width) / 2);
     }

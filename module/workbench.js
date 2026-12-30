@@ -459,7 +459,8 @@ export function createWorkbench(options) {
 
     // 図が同じなら描き直さない（ここが一番重い処理）。
     // 中身の判定だけ先にして、描くのは flowview.js にまかせる。
-    const preview = pythonToMermaid(editor.getValue(), { japanese: flowJapanese, sketch: drawing });
+    const options = { japanese: flowJapanese, sketch: drawing, tracing: document.body.classList.contains('step-mode') };
+    const preview = pythonToMermaid(editor.getValue(), options);
     if (!force && preview.definition && preview.definition === lastDefinition) {
       // 空行を足しただけでも、図とコードの行番号の対応は変わる。
       lineByNode = preview.lineByNode;
@@ -472,9 +473,8 @@ export function createWorkbench(options) {
     lastDefinition = preview.definition || '';
 
     const result = await drawFlowchart(container, editor.getValue(), {
-      japanese: flowJapanese,
+      ...options,
       fit: flowFit,
-      sketch: drawing,
       isCurrent: () => !showingExam && lastDefinition === preview.definition,
     });
     if (showingExam || (preview.definition || '') !== lastDefinition) return;

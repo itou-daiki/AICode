@@ -214,7 +214,14 @@ export function attachIndentCheck(cm) {
   }
 
   const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 400); };
-  cm.on('change', later);
+  cm.on('change', () => {
+    // 直した直後に前の字下げを勧めない。再検査だけは入力が落ち着くまで待つ。
+    if (marks.length) {
+      shown = '';
+      cm.operation(clear);
+    }
+    later();
+  });
   cm.on('cursorActivity', later);
   refresh();
 }

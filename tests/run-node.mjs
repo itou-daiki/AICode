@@ -475,6 +475,16 @@ for (const [name, code] of Object.entries({ ...PROGRAMS, ...MESSY })) {
   check('flowchart: ループの見出しはひし形', /n\d+\{"i #lt; 11"\}/.test(def), `\n${def}`);
 }
 
+// ステップの for 行は毎回同じ判定に戻る。初期化や代入も同時に指すと現在値と矛盾する。
+for (const seq of ['range(2, 8, 2)', 'range(7, 1, -2)', 'range(0)', 'items']) {
+  const { definition, lineByNode } = pythonToMermaid(
+    `for n in ${seq}:\n    print(n)\nprint("end")`, { tracing: true });
+  const heads = Object.keys(lineByNode).filter(id => lineByNode[id] === 1);
+  check(`flowchart: ${seq} の次の行は判定1つ`, heads.length === 1 &&
+    definition.includes(heads[0] + '{"次の値がある？"}') &&
+    definition.split('--> ' + heads[0] + '\n').length === 3, definition);
+}
+
 // 分岐が1つの合流点にまとまること
 {
   const def = pythonToMermaid(`if x > 0:

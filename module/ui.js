@@ -341,12 +341,14 @@ export function initSidebar({ sidebarId, toggleId, storageKey, onToggle, default
   if (!sidebar || !button) return { toggle() {}, isOpen: () => false };
   const label = button.dataset.label || 'パネル';
   const labelEl = button.querySelector('.sidebar-toggle-label');
+  button.setAttribute('aria-controls', sidebarId);
 
   // 前に開いていたかを覚えておく。初めて開いたときは defaultOpen にしたがう。
   const saved = storageKey ? safeStorage.get(storageKey) : null;
   const remembered = saved === null ? defaultOpen : saved === '1';
 
   const apply = (open) => {
+    if (!open && sidebar.contains(document.activeElement)) button.focus();
     sidebar.classList.toggle('is-open', open);
     button.classList.toggle('is-on', open);
     button.setAttribute('aria-expanded', String(open));
@@ -359,6 +361,12 @@ export function initSidebar({ sidebarId, toggleId, storageKey, onToggle, default
 
   apply(remembered);
   button.addEventListener('click', () => apply(!sidebar.classList.contains('is-open')));
+  sidebar.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.target.closest('dialog, .CodeMirror')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    apply(false);
+  });
 
   return {
     toggle: (open) => apply(open ?? !sidebar.classList.contains('is-open')),

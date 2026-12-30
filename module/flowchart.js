@@ -198,7 +198,8 @@ function escapeLabel(text) {
 
 /** フローチャートを組み立てるビルダー */
 class FlowBuilder {
-  constructor() {
+  constructor(tracing) {
+    this.tracing = tracing;
     this.lines = [];
     this.counter = 0;
     this.truncated = false;
@@ -428,7 +429,7 @@ function renderLoop(b, stmt, incoming, ctx) {
 
   // --- for i in range(...) ---
   const range = parseRangeHeader(clause.head);
-  if (range) {
+  if (range && !b.tracing) {
     const init = b.addNode('process', say(`${range.name} = ${range.from}`), clause.line);
     b.connect(incoming, init);
 
@@ -454,10 +455,20 @@ function renderLoop(b, stmt, incoming, ctx) {
   const target = parts ? parts[1].trim() : '要素';
   const iterable = parts ? parts[2].trim() : clause.head;
 
-  const cond = b.addNode('decision', `${val(iterable)} に次の要素がある？`, clause.line);
+  // Python の記録では for 行に戻るたび次の値を探す。列を用意するのは
+  // 最初の1回だけで、値が尽きたときには変数を更新しない。
+  if (b.tracing) {
+    const setup = b.addNode('process', val(iterable));
+    b.connect(incoming, setup);
+    incoming = [{ id: setup }];
+  }
+  const question = b.tracing ? '次の値がある？' : `${val(iterable)} に次の要素がある？`;
+  const cond = b.addNode('decision', question, clause.line);
   b.connect(incoming, cond);
 
-  const take = b.addNode('process', `${target} = 次の要素`, clause.line);
+  const take = b.tracing
+    ? b.addNode('process', useJapanese ? `${target} に次の値を入れる` : `${target} = 次の値`)
+    : b.addNode('process', `${target} = 次の要素`, clause.line);
   b.connect([{ id: cond, label: 'はい' }], take);
 
   const loopCtx = { ...ctx, loop: { head: cond, continueTarget: cond, breaks: [] } };
@@ -572,9 +583,10 @@ function renderDefinition(b, stmt, index) {
  * @param {object} [options]
  * @param {boolean} [options.japanese] やさしい日本語に言いかえるか（既定 true）
  * @param {boolean} [options.sketch] スケッチ（p5.js）のコードとして読むか（mouseX なども日本語にする）
+ * @param {boolean} [options.tracing] 実行記録の for 行を次の値の判定に対応付ける
  * @returns {{definition: string|null, message: string|null, lineByNode: object}}
  */
-export function pythonToMermaid(source, { japanese = true, sketch = false } = {}) {
+export function pythonToMermaid(source, { japanese = true, sketch = false, tracing = false } = {}) {
   useJapanese = japanese;
   setSketchMode(sketch, source);
 
@@ -591,7 +603,7 @@ export function pythonToMermaid(source, { japanese = true, sketch = false } = {}
     return { definition: null, message: '処理が見つかりませんでした', lineByNode: {} };
   }
 
-  const b = new FlowBuilder();
+  const b = new FlowBuilder(tracing);
   const ctx = { definitions: [], returns: [], loop: null };
 
   const start = b.addNode('terminator', '開始');

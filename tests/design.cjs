@@ -90,7 +90,15 @@ for (const width of [390,320]) test('手元で入力、例外行に戻り、キ�
   assert.match(await p.textContent('#locate-error'), /3 行目/);
   await p.tap('#locate-error');
   assert.equal(await code(p).evaluate(e=>e.CodeMirror.getCursor().line),2);
-  await inView(p,'.step-fault-gutter .CodeMirror-linenumber');
+  // タブを開いた直後は CodeMirror が行番号の DOM を作り直す。
+  // 同じ描画フレームでエラー行の番号と表示位置の両方を確かめる。
+  await p.waitForFunction(() => {
+    const number = document.querySelector('.step-fault-gutter .CodeMirror-linenumber');
+    if (number?.textContent.trim() !== '3') return false;
+    const r = number.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 &&
+      r.right <= innerWidth && r.bottom <= innerHeight;
+  }, null, {timeout: 1500});
   await p.keyboard.press('ArrowUp');
   await p.keyboard.press('End');
   await p.keyboard.press('Backspace');
@@ -138,6 +146,115 @@ test('表示タブの矢印では実行位置を動かさず、画面幅が変�
   await p.waitForSelector('#output:has-text("9")');
   assert.equal(await p.textContent('#output'), '9\n');
   assert.equal(await p.isVisible('#locate-error'), false);
+});
+
+test('字下げを直した瞬間に古い案内を消し、再び誤ったら案内し直す', async t => {
+  const p = await start(t, 390);
+  const source = 'for i in range(3):\nprint(i)';
+  const tip = p.locator('#panel-code .indent-chip button');
+  p.setDefaultTimeout(10000);
+  await edit(p, source);
+  await tip.waitFor({state:'visible'});
+  await p.tap('#run-btn');
+  await p.tap('#locate-error');
+  await p.keyboard.press('Home');
+  await p.keyboard.insertText('    ');
+  assert.equal(await code(p).evaluate(el => el.CodeMirror.getLine(1)), '    print(i)');
+  assert.equal(await tip.count(), 0);
+  await p.keyboard.press('Control+Enter');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.equal(await p.textContent('#output'), '0\n1\n2\n');
+  await edit(p, source);
+  await tip.tap();
+  assert.equal(await code(p).evaluate(el => el.CodeMirror.getLine(1)), '    print(i)');
+  assert.equal(await tip.count(), 0);
+});
+
+async function checkLoopPosition(p) {
+  await p.waitForSelector('#flowchart .trace-pointer', {timeout: 8000});
+  const active = p.locator('#flowchart g.node.step-active');
+  assert.deepEqual(await active.locator('.nodeLabel').allTextContents(), ['次の値がある？']);
+  const panel = await p.locator('#flowchart').evaluate(el => el.parentElement.getBoundingClientRect().toJSON());
+  for (const part of ['polygon', '.trace-pointer']) {
+    const r = await active.locator(part).boundingBox();
+    assert.ok(r && r.y >= panel.top && r.y+r.height <= panel.bottom &&
+      r.x >= panel.left && r.x+r.width <= panel.right, part+' '+JSON.stringify({r,panel}));
+  }
+  const marker = active.locator('.trace-pointer');
+  assert.equal(await marker.textContent(), '1');
+  assert.ok(await marker.evaluate(el =>
+    getComputedStyle(el.querySelector('path')).fill !== getComputedStyle(el.querySelector('text')).fill));
+}
+
+for (const width of [1280,390,320]) test('反復の次の位置は判定1つで、範囲を抜けたら最後の値を保つ '+width, async t => {
+  const p = await start(t, width);
+  await edit(p, 'for n in range(7, 1, -2):\n    print(n)\nprint(n)');
+  await p.click('#step-btn');
+  await p.waitForSelector('#step-next');
+  for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowRight');
+  if (width < 600) await p.tap('[data-stage=panel-flow][role=tab]');
+  await checkLoopPosition(p);
+  await inView(p, '#flowchart .trace-pointer');
+  assert.equal(await p.textContent('#output'), '7\n5\n');
+  assert.equal(await p.textContent('.var-now'), '5');
+  await p.click('#step-next');
+  assert.equal(await p.textContent('#flowchart .trace-pointer'), '2');
+  assert.equal(await p.textContent('.var-now'), '3');
+  await p.keyboard.press('End');
+  assert.equal(await p.textContent('#output'), '7\n5\n3\n3\n');
+  await p.click('#step-exit');
+  assert.doesNotMatch(await p.innerText('#panel-output .panel-title'), /途中/);
+});
+
+for (const lesson of [false, true]) test('反復を途中で終了した出力を区別し、再実行で解除 '+(lesson?'レッスン':'自由制作'), async t => {
+  const p = await start(t, 390);
+  if (lesson) {
+    await p.goto(new URL('lessons.html#intro#for-basic', p.url()).href);
+    await p.waitForSelector('#run-btn:enabled');
+    await p.tap('[data-stage=flow]');
+    await p.waitForSelector('#flowchart svg');
+  } else {
+    await edit(p, 'for i in range(3):\n    print(i)');
+  }
+  await p.tap('#step-btn');
+  await p.tap('#step-next');
+  await p.tap('#step-next');
+  if (lesson) await checkLoopPosition(p);
+  await p.tap('#step-exit');
+  const heading = p.locator('#panel-output .panel-title');
+  assert.equal(await p.textContent('#output'), '0\n');
+  assert.match(await heading.innerText(), /途中の出力/);
+  assert.equal(await p.locator('#output .step-output-new').count(), 0);
+  await p.tap('#run-btn');
+  await p.waitForSelector('#run-btn:enabled');
+  assert.equal(await p.textContent('#output'), '0\n1\n2\n');
+  assert.doesNotMatch(await heading.innerText(), /途中/);
+});
+
+test('閉じたヒント欄を飛ばし、開いた欄だけをキーで操作できる', async t => {
+  const p = await start(t, 390);
+  const toggle = p.locator('#toggle-sidebar');
+  const inSidebar = () => p.evaluate(() => !!document.activeElement.closest('#sidebar'));
+  // macOS の WebKit は標準設定でリンクへ進むときに Option + Tab を使う。
+  const linkKey = process.platform === 'darwin' && process.env.ENGINE === 'webkit' ? 'Alt+Tab' : 'Tab';
+  for (const key of new Set(['Tab', linkKey])) {
+    await p.focus('.mode-switch a:last-child');
+    await p.keyboard.press(key);
+    assert.equal(await inSidebar(), false);
+  }
+  await toggle.press('Enter');
+  await p.focus('.mode-switch a:last-child');
+  for (const [item, key] of [['#welcome-box summary', 'Tab'], ['#welcome-box a', linkKey]]) {
+    await p.keyboard.press(key);
+    await inView(p, item);
+    assert.ok(await p.locator(item).evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el === document.activeElement && el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+    }));
+  }
+  await p.keyboard.press('Escape');
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await toggle.evaluate(el => el === document.activeElement), true);
 });
 
 test('補助操作はキーボードで開閉でき、文字の拡大と復帰ができる', async t => {

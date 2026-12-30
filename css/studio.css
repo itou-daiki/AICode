@@ -117,12 +117,7 @@ body.has-max #workspace .panel.is-max { display: flex; }
 }
 #flow-body { background: var(--dit-paper); }
 #flowchart { padding: 12px; }
-body.step-mode #flowchart:has(> svg) { padding-inline: 40px 12px; min-width: max-content; }
 #flowchart svg { overflow: visible; }
-#flowchart svg .trace-pointer path { stroke: white !important; fill: #075bb8 !important; }
-#flowchart svg .trace-pointer text {
-  fill: white !important; stroke: none !important; font: 700 16px var(--dit-numeric);
-}
 #flowchart pre { font-size: 1rem; line-height: 1.8; }
 #flowchart pre [data-line]::before {
   content: attr(data-line); display: inline-block; width: 3.2em; white-space: nowrap;

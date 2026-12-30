@@ -344,7 +344,7 @@
       <!-- 右下: 実行結果 -->
       <section class="panel" id="panel-output">
         <div class="panel-head">
-          <span class="panel-title"><span class="lane">D</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><span class="run-title">実行結果</span><span class="trace-title">実行の記録</span><span id="run-state" role="status"></span></span>
+          <span class="panel-title" id="output-title"><span class="lane">D</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><span class="run-title">実行結果</span><span class="partial-title">途中の出力</span><span class="trace-title">実行の記録</span><span id="run-state" role="status"></span></span>
           <div class="panel-tools">
             <button type="button" class="tool-btn" id="locate-error" hidden></button>
             <button type="button" class="tool-btn" id="edit-code">編集へ</button>
@@ -372,7 +372,7 @@
           </div>
 
           <h3 class="trace-output">出力</h3>
-          <pre id="output" class="console" role="log" aria-live="polite" aria-label="実行結果">「実行」で動かし、「ステップ実行」で1行ずつ確かめられます</pre>
+          <pre id="output" class="console" role="log" aria-live="polite" aria-labelledby="output-title">「実行」で動かし、「ステップ実行」で1行ずつ確かめられます</pre>
 
           <div id="step-inputs">
             <div class="step-input-head">

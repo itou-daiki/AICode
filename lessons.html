@@ -551,7 +551,7 @@
 
       <div class="panel" id="panel-output">
         <div class="panel-head">
-          <span class="panel-title"><span class="lane">C</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg>実行結果</span>
+          <span class="panel-title" id="output-title"><span class="lane">C</span><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg><span class="run-title">実行結果</span><span class="partial-title">途中の出力</span></span>
           <span class="panel-tools">
             <button class="tool-btn" id="output-clear"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 16h14"/><path d="M6 13 12 4l4 3-6 9z"/></svg>消去</button>
             <button class="tool-btn panel-max" data-panel="panel-output" title="このパネルを大きく表示"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 8V4h4M16 12v4h-4"/></svg></button>
@@ -571,7 +571,7 @@
             <div id="step-vars"></div>
           </div>
 
-          <pre id="output" class="console" role="log" aria-live="polite" aria-label="実行結果">「実行」で動かせます</pre>
+          <pre id="output" class="console" role="log" aria-live="polite" aria-labelledby="output-title">「実行」で動かせます</pre>
 
           <div id="runtime-input-container">
             <label for="runtime-input" id="runtime-input-label">値を入力</label>
