@@ -219,7 +219,7 @@ function hideToast() {
 
 /**
  * 上の帯が 2 段になったら、その高さを --topbar-h に入れる。
- * 下の区画は calc(100vh - var(--topbar-h)) で高さを決めているので、
+ * 下の区画は calc(100dvh - var(--topbar-h) - var(--footer-h)) で高さを決めているので、
  * これをしないと、帯が 2 段のとき画面の下が切れてしまう。
  */
 export function watchTopbarHeight() {
@@ -240,6 +240,19 @@ export function watchTopbarHeight() {
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchTopbarHeight);
   else watchTopbarHeight();
+}
+
+/** 早見表とつまずき解説で、読んでいる章を目次に示す。 */
+export function watchToc(links, sections) {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      for (const link of links.querySelectorAll('a')) {
+        link.setAttribute('aria-current', link.hash === '#' + entry.target.id ? 'location' : 'false');
+      }
+    }
+  }, { rootMargin: '-15% 0px -70% 0px' });
+  sections.forEach(section => observer.observe(section));
 }
 
 /* ============================================================
@@ -352,7 +365,7 @@ export function initSidebar({ sidebarId, toggleId, storageKey, onToggle, default
     sidebar.classList.toggle('is-open', open);
     button.classList.toggle('is-on', open);
     button.setAttribute('aria-expanded', String(open));
-    // ボタンの字は短く「ヒント」とだけ書き、開いているかは押した色（is-on）で見せる
+    // ボタンの字は短く保ち、開閉状態は aria-expanded と左の線で示す。
     if (labelEl) labelEl.textContent = label;
     button.title = `${label}を${open ? '閉じる' : '開く'}`;
     if (storageKey) safeStorage.set(storageKey, open ? '1' : '0');

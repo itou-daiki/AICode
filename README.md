@@ -312,9 +312,14 @@ NameError: name 'kazu' is not defined
 ├── tips.html             # つまずき解説（動く例で説明するページ）
 ├── drawing-samples.html  # 描画サンプル集
 ├── favicon.svg           # アイコン
+├── dit-lab.svg           # ヘッダーの Dit-Lab. ロゴ
 ├── css/
+│   ├── dit-chrome.css    # 制作リンクと明暗切替
+│   ├── dit-foundation.css # 共通の配色と書体
+│   ├── studio.css        # コーディング画面
 │   └── theme.css         # デザインシステム（トークンと共通コンポーネント）
 ├── module/
+│   ├── dit-theme.js      # 初期表示前に端末設定または手動で選んだ明暗を適用
 │   ├── workbench.js      # コード ⇄ ブロック ⇄ フローチャートの共通エンジン
 │   ├── blockdefs.js      # ブロックの定義表（見た目・生成・読み取りを1つの表から作る）
 │   ├── py2blocks.js      # Python → Blockly ブロックへの変換
@@ -385,10 +390,11 @@ NameError: name 'kazu' is not defined
 ```bash
 node --test --test-concurrency=1 tests/*.cjs
 # WebKit も利用できる場合
-ENGINE=webkit node --test tests/learning.cjs
+ENGINE=webkit node --test --test-concurrency=1 tests/learning.cjs tests/chrome.cjs
 ```
 
 実行、構文エラー、全消去、ステップ実行、表記の切り替え、レッスン、スケッチ、つまずき解説、作業ファイルを検査します。
+`tests/chrome.cjs` は 1280・390・320px での共通操作、明暗の保存と切替中の実行位置・入力値、保存できない場合の動作を確かめます。
 `tests/learning.cjs` では入力を中止した後の再実行、予想とヒント、変数と実行行の表示範囲（1280 × 720、390 × 844）、関数内の例外と図の対応、Python とブロックの編集が重なったときの保存・復元、編集後に届く修正案も検査します。AI の応答はローカルのテスト用データです。
 
 

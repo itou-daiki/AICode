@@ -1,4 +1,5 @@
 @import "./dit-foundation.css";
+@import "./dit-chrome.css";
 
 /* easyCode — コード・図・ブロック・実行結果の共通テーマ */
 :root {
@@ -222,116 +223,78 @@ kbd {
  * 3. アプリシェル
  * ---------------------------------------------------------- */
 
-/* 上端の帯。紙の上に引いた太い罫。暗い面は使わない。 */
+/* 左のロゴと名前、右端の明暗切替の間にモードと補助操作を置く。 */
+:root { --footer-h: 34px; }
 .topbar {
   position: relative;
   z-index: 30;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  /* ボタンが 1 行に入りきらないときは 2 段になる。下の区画の高さは ui.js が実際の高さに合わせる */
-  min-height: var(--topbar-min, 52px);
-  padding: 0 var(--gutter);
+  column-gap: 8px;
+  padding-inline: var(--dit-gutter);
   background: var(--c-paper);
   color: var(--c-ink);
   border-bottom: 2px solid var(--c-ink);
 }
-
-/* 名前。押せるものではないので、四角い面にしない。
-   すぐ左のメニューは枠のある四角なので、ここを面にすると見分けがつかなくなる。
-   活字と、下に引いた 1 本の罫だけで置く。 */
 .brand {
   display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  padding: 0 var(--sp-3) 0 var(--sp-2);
-  color: inherit;
-  text-decoration: none;
-  white-space: nowrap;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 72px;
 }
 .brand-name {
-  display: block;
-  font-family: var(--font-label);
-  font-size: var(--text-lg);
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  line-height: 1.1;
-  border-bottom: 2px solid var(--c-mark);
-  padding-bottom: 1px;
+  font: 700 30px/1.2 var(--font-sans);
+  letter-spacing: -.025em;
+  color: var(--dit-blue);
+  text-decoration: none;
 }
-.brand:hover .brand-name { border-bottom-color: var(--c-ink); }
-.brand small {
-  display: block;
-  border: 0;
-  padding: 0;
-  margin-top: 2px;
-  font-family: var(--font-label);
-  font-size: var(--text-2xs);
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--c-ink-3);
-}
-
+.brand-name:hover { text-decoration: underline; }
+.topbar-end { display: flex; align-self: stretch; margin-inline: auto; }
+.topbar > .sidebar-toggle { order: 1; }
+.topbar [data-dit-theme-toggle] { order: 2; }
 .topbar-tools {
+  order: 3;
   display: flex;
+  flex: 1 0 100%;
   align-items: center;
-  gap: var(--sp-2);
-  flex: 1 1 auto;
+  gap: 8px;
   min-width: 0;
-  padding: var(--sp-1) var(--sp-3);
-  /* 横にスクロールさせると、右のボタンが隠れて見つからない。入りきらなければ折り返す */
+  padding: 8px 0;
   flex-wrap: wrap;
-  row-gap: var(--sp-1);
-  border-left: 1px solid var(--c-rule);
+  border-top: 1px solid var(--dit-line);
 }
-.topbar-end { display: flex; align-self: stretch; align-items: stretch; flex: 0 0 auto; }
+.topbar-divider { width: 1px; margin-inline: 4px; background: var(--c-rule); align-self: stretch; }
+.app-footer {
+  display: grid;
+  place-items: center;
+  height: var(--footer-h);
+  border-top: 1px solid var(--dit-line);
+  background: var(--dit-paper);
+}
+.app-footer a:focus-visible { outline-offset: -2px; }
+body.has-max, :fullscreen { --footer-h: 0px; }
+:is(body.has-max, :fullscreen) :is(.brand, [data-dit-logo], [data-dit-theme-toggle], .app-footer, [data-dit-credit]) {
+  display: none;
+}
+@media print { .app-footer { display: none; } }
 
-.topbar-divider {
-  width: 1px;
-  flex: 0 0 auto;
-  margin: var(--sp-2) var(--sp-1);
-  background: var(--c-rule);
-}
-
-/* --- モードの帯：番号つきレーン ---
-   01〜04 の番号は、この画面ぜんぶを貫く「行番号」の考えの入口。
-   いま開いているレーンは、青の太い罫で示す。
-   青の「面」は主となる操作（実行）だけに取っておく（1 画面に 1 つ）。 */
-.mode-switch {
-  display: flex;
-  align-items: stretch;
-  border-left: 1px solid var(--c-rule);
-}
+/* どの教材にいるか、下線でも示す。 */
+.mode-switch { display: flex; gap: 4px; }
 .mode-switch a {
-  position: relative;
   display: flex;
-  flex-direction: column;
   justify-content: center;
-  gap: 1px;
-  min-width: 74px;
-  /* 下に青の罫を引くので、字がぶつからないだけの余白を空けておく */
-  padding: 6px var(--sp-3) 8px;
-  border-right: 1px solid var(--c-rule);
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  min-height: 44px;
   color: var(--c-ink-2);
   text-decoration: none;
-  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
-}
-.mode-switch a:last-child { border-right: 0; }
-.mode-switch .lane {
-  font-family: var(--font-label);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: 0.1em;
-  color: var(--c-ink-3);
-}
-.mode-switch .label {
-  font-size: var(--text-sm);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0.02em;
   white-space: nowrap;
 }
+.mode-switch .lane { font: 700 14px/1 var(--dit-numeric); color: var(--dit-muted); }
+.mode-switch .label { font: 700 15px/1.2 var(--font-sans); }
 .mode-switch a:hover { background: var(--c-paper-2); color: var(--c-ink); }
 .mode-switch a[aria-current='page'] {
   background: var(--c-paper);
@@ -341,23 +304,31 @@ kbd {
 }
 .mode-switch a[aria-current='page'] .lane { color: var(--c-mark-deep); font-weight: 700; }
 
-@media (max-width: 900px) {
-  .topbar {
-    height: auto;
-    flex-wrap: wrap;
-    align-items: center;
-    padding-top: var(--sp-2);
-    padding-bottom: 0;
-  }
-  .topbar-tools {
-    order: 3;
-    width: 100%;
-    padding: var(--sp-2) 0;
-    border-left: 0;
-    border-top: 1px solid var(--c-rule);
-  }
-  .topbar-end { margin-left: auto; }
-  .mode-switch a { min-width: 0; padding: var(--sp-2) var(--sp-2); }
+@media (max-width: 1160px) {
+  .topbar { padding-inline: 16px; }
+  .mode-switch a { padding-inline: 8px; }
+}
+@media (max-width: 1000px) {
+  .topbar { padding-inline: 12px; }
+  .brand { min-height: 58px; }
+  .brand-name { font-size: 24px; }
+  .topbar-end { order: 3; width: 100%; }
+  .mode-switch { width: 100%; gap: 0; border-top: 1px solid var(--dit-line); }
+  .mode-switch a { flex: 1; min-height: 40px; padding: 4px; }
+  .topbar > .sidebar-toggle, .topbar .header-actions { margin-left: auto; }
+  .topbar-tools { order: 4; gap: 6px; padding-block: 6px; }
+}
+@media (max-width: 740px) {
+  .topbar { padding-inline: 8px; column-gap: 5px; }
+  .brand-name { font-size: 22px; }
+  .mode-switch .lane { display: none; }
+  .mode-switch a:first-child { flex-grow: 1.28; }
+  .mode-switch .label { font-size: clamp(13px, 3.55vw, 14px); }
+  .topbar-divider { display: none; }
+}
+.topbar:not(:has(.header-actions, .sidebar-toggle, .topbar-end)) [data-dit-theme-toggle] { margin-left: auto; }
+@media (max-width: 1000px) {
+  .topbar:not(:has(.header-actions, .sidebar-toggle)) [data-dit-theme-toggle] { margin-left: auto; }
 }
 
 /* ------------------------------------------------------------
@@ -504,7 +475,13 @@ kbd {
 
 /* サイドバーを開け閉めするボタン。図に「〇〇を開く／閉じる」の字を添える */
 .topbar .sidebar-toggle { flex: 0 0 auto; white-space: nowrap; }
-.topbar .sidebar-toggle.is-on { border-color: var(--c-mark); color: var(--c-mark); }
+.topbar .sidebar-toggle[aria-expanded="true"], #toc a[aria-current="location"] {
+  background: var(--dit-selected);
+  color: var(--dit-deep);
+  box-shadow: inset 3px 0 var(--dit-blue);
+  font-weight: 700;
+}
+.topbar #current-label { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 
 /* 描いた線画。太さと角の処理をそろえる */
 .icon {
@@ -879,7 +856,7 @@ input[type='range'] { accent-color: var(--c-accent); }
   box-shadow: inset 4px 0 0 var(--c-mark);
 }
 /* 行番号にも印。次の行は青の地に白、いま実行した行は太字に下線 */
-.step-line-gutter .CodeMirror-linenumber { background: var(--c-mark); color: #fff; font-weight: 700; }
+.step-line-gutter .CodeMirror-linenumber { background: var(--c-mark); color: var(--c-ink-on-mark); font-weight: 700; }
 .step-done-gutter .CodeMirror-linenumber { color: var(--c-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .CodeMirror-linebackground.step-fault { background: #fff2e8; border-bottom: 2px solid #9b391d; }
 .step-fault-gutter .CodeMirror-linenumber { background: #9b391d; color: white; font-weight: 700; }
@@ -1028,6 +1005,8 @@ input[type='range'] { accent-color: var(--c-accent); }
 }
 .blocklyTreeSelected .blocklyTreeLabel { color: var(--c-brand-ink) !important; }
 .blocklyFlyoutBackground { fill: var(--c-surface-3); fill-opacity: 0.97; }
+/* 白い字が載るブロックの地だけを濃くする。入力欄・選択の縁・作品にはかけない。 */
+.blocklyBlockCanvas g:not(.blocklySelected, .step-block) > .blocklyPath { filter: brightness(.78); }
 
 /* ステップ実行で「今動いているブロック」を光らせる */
 body.step-mode #flowchart { justify-content: safe center; }
@@ -1138,9 +1117,9 @@ dialog.dialog::backdrop { background: rgba(22, 24, 26, 0.45); }
 /* 図の左に元の行番号を表示する。レッスンでも同じ印を使う。 */
 body.step-mode #flowchart:has(> svg) { padding-inline: 40px 12px; min-width: max-content; }
 body.step-mode #flowchart svg { overflow: visible; }
-#flowchart svg .trace-pointer path { stroke: white !important; fill: var(--dit-blue) !important; }
+#flowchart svg .trace-pointer path { stroke: var(--dit-paper) !important; fill: var(--dit-blue) !important; }
 #flowchart svg .trace-pointer text {
-  fill: white !important; stroke: none !important; font: 700 16px var(--dit-numeric);
+  fill: var(--c-ink-on-mark) !important; stroke: none !important; font: 700 16px var(--dit-numeric);
 }
 
 /* このステップで出た出力 */
@@ -1352,16 +1331,6 @@ body.step-mode #flowchart svg { overflow: visible; }
   /* 一覧の項目も、指で押せる高さにする */
   .lesson-item { min-height: 40px; }
   .course-head { min-height: 40px; }
-}
-
-/* さらに狭い幅（〜480px）では、01〜04 の帯に 1 行まるごと使い、4 つを同じ幅に分ける。
-   右に寄せたままだと「04 早見表」が画面の外に出てしまう。 */
-@media (max-width: 480px) {
-  .topbar-end { order: 2; width: 100%; margin-left: 0; }
-  .mode-switch { width: 100%; border-left: 0; border-top: 1px solid var(--c-rule); }
-  .mode-switch a { flex: 1 1 0; min-width: 0; padding: var(--sp-1) 4px; align-items: center; text-align: center; }
-  /* 字を大きくしても 4 つが 1 行に収まるよう、画面の幅で上限を決める（「コーディング」を途中で折らない） */
-  .mode-switch a .label { font-size: min(var(--text-xs), 3.4vw); white-space: nowrap; }
 }
 
 /* ------------------------------------------------------------
@@ -1602,7 +1571,7 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
   font-family: var(--font-sans, sans-serif);
   font-size: 11px;
   line-height: 18px;
-  color: #fff;
+  color: var(--c-ink-on-mark);
   background: var(--c-mark);
   border-radius: 9px;
 }
@@ -1782,32 +1751,10 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
 /* 01 の実行結果の下に出す「気づいたこと」（エラーではないが、思いどおりに動かないかもしれない書き方） */
 .common-notes { flex: 0 0 auto; margin: 0 var(--sp-2) var(--sp-2); max-height: 30%; overflow-y: auto; font-size: var(--text-xs); }
 
-/* 教室用のツールバー。スマートフォンでは教材へのリンクを独立した行にする。 */
-.dit-link {
-  display: inline-grid;
-  flex: none;
-  place-content: center;
-  width: 50px;
-  height: 46px;
-  overflow: hidden;
-  background: #fff;
-  border-radius: 5px;
-}
-.dit-link img { display: block; width: 86px; max-width: none; height: 86px; margin-top: 6px; }
-.dit-link:hover { outline: 1px solid #106cc6; }
-
-.topbar { --topbar-min: 64px; column-gap: .45rem; }
-.topbar .brand-name { font: 700 30px/1.2 var(--font-sans); letter-spacing: -.025em; color: var(--dit-blue); border: 0; }
-.brand small { display: none; }
-.topbar .brand-name .author { text-transform: none; display: block; font: 400 11px/1.35 var(--font-sans); color: var(--c-ink); letter-spacing: 0; white-space: normal; }
-.topbar .brand { order: -1; }
 #panel-code .panel-head, #panel-code .panel-tools { flex-wrap: wrap; row-gap: 4px; }
-.topbar .dit-link { order: -2; }
 .topbar .btn { border-radius: var(--dit-radius); min-height: 36px; }
 .topbar .btn-run:hover:not(:disabled) { background: var(--c-mark-deep); color: var(--c-paper); }
 .topbar .btn-run:disabled { background: var(--c-paper-3); color: var(--c-void); }
-.topbar-tools:empty { display: none; }
-.topbar-end { margin-left: auto; }
 .panel-head { min-height: 40px; }
 .panel-title .lane {
   display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem;
@@ -1816,27 +1763,15 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
 }
 .tool-btn { border-radius: 4px; }
 .console .is-error { color: var(--c-bad); }
-@media (max-width: 1080px) {
-  .topbar { flex-wrap: wrap; padding-top: .3rem; }
-  .topbar-tools { order: 3; width: 100%; padding: .45rem 0; border: 0; border-top: 1px solid var(--c-rule); }
-  .topbar-divider { display: none; }
-}
 @media (max-width: 740px) {
-  .topbar { padding-inline: .7rem; column-gap: 0; }
-  .topbar .brand { padding: 0; }
-  .topbar .sidebar-toggle { margin-left: auto; order: 1; }
-  .topbar-end { order: 2; width: 100%; }
-  .mode-switch { width: 100%; border-left: none; }
-  .mode-switch a { flex: 1 1 0; min-width: 0; padding: .3rem .2rem; align-items: center; }
   .topbar .btn { min-height: 38px; padding-inline: .48em; }
   .topbar-tools:has(#save-png) { gap: 5px; }
-  .topbar-tools:has(#save-png) .btn { padding-inline: .4em; }
+  .topbar-tools:has(#save-png) .btn { padding-inline: 6px; min-width: 44px; }
   .topbar-tools:has(#save-png) :is(#clear-btn, #save-png, #share-btn) .icon { display: none; }
   #stage-tabs button { padding-inline: .45em; }
 }
-@media screen and (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
+@media screen {
+  :root[data-theme="dark"] {
     --dit-ink: #edf5ff; --dit-blue: #87c4ff; --dit-deep: #a5d3ff; --dit-muted: #aec1d7;
     --dit-line: #394c65; --dit-paper: #101b2a; --dit-ground: #19283c; --dit-selected: #234066;
     --dit-accent: #ffb87a; --dit-focus: #a5d3ff; --dit-border: #90a4bb;
@@ -1850,15 +1785,38 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
     --c-code-comment: #b0bfd6; --c-code-gutter: #c0d1e8;
     --c-bad: #ffaca7; --c-bad-soft: #54292c;
   }
-  .blocklyToolboxDiv { background: var(--c-paper-2) !important; }
-  .blocklySvg { background: var(--c-paper-3); }
-  .blocklyMainBackground { fill: var(--c-paper-3); }
-  #flowchart svg { background: #fff; border-radius: 3px; }
-  .step-line-gutter .CodeMirror-linenumber { color: var(--c-ink-on-mark); }
+  /* 図は表示中の SVG だけを配色する。保存用の図やスケッチには触れない。 */
+  [data-theme="dark"] #flowchart g.node:not(.step-active) > :is(rect, polygon, circle, ellipse, path) {
+    fill: var(--c-paper-2) !important;
+    stroke: var(--c-ink-3) !important;
+  }
+  [data-theme="dark"] #flowchart g.node.io:not(.step-active) > polygon {
+    fill: var(--c-paper-3) !important;
+    stroke: var(--dit-blue) !important;
+  }
+  [data-theme="dark"] #flowchart g.node.junction > circle { fill: var(--c-ink-3) !important; }
+  [data-theme="dark"] #flowchart :is(.nodeLabel, .edgeLabel, .label, .label p) {
+    color: var(--c-ink) !important;
+    fill: var(--c-ink) !important;
+  }
+  [data-theme="dark"] #flowchart :is(.edgeLabel, .edgeLabel p) { background: var(--c-paper) !important; }
+  [data-theme="dark"] #flowchart .flowchart-link { stroke: var(--c-ink-3) !important; }
+  [data-theme="dark"] #flowchart marker path { fill: var(--c-ink-3) !important; stroke: var(--c-ink-3) !important; }
+  [data-theme="dark"] .blocklyToolboxDiv { background: var(--c-paper-2) !important; }
+  [data-theme="dark"] .blocklySvg { background: var(--c-paper) !important; }
+  [data-theme="dark"] .blocklySvg pattern line { stroke: var(--c-rule); }
+  [data-theme="dark"] .blocklyFlyoutBackground { fill: var(--c-paper-3) !important; }
+  [data-theme="dark"] .blocklyTreeRow:hover { background: var(--dit-selected) !important; }
+  [data-theme="dark"] .CodeMirror-selected { background: var(--dit-selected) !important; }
+  [data-theme="dark"] .CodeMirror .CodeMirror-line .CodeMirror-selectedtext {
+    color: var(--c-ink-on-mark);
+    background: var(--dit-blue);
+  }
+  [data-theme="dark"] .cm-s-default .cm-indent-1 { background: #ffffff0e; }
+  [data-theme="dark"] .cm-s-default .cm-indent-2 { background: #ffffff1a; }
 }
 
 /* Dit-Lab の共通操作。小さい補助ボタンと主操作を区別する。 */
-.topbar .brand-name .author { color: var(--dit-muted); }
 .btn, .tool-btn, .text-input, input[type=text], textarea { border-radius: var(--dit-radius); }
 :is(.btn, .tool-btn, .tabs button, .mode-switch a, summary, input, textarea):focus-visible {
   outline: 3px solid var(--dit-focus);
@@ -1899,14 +1857,12 @@ button.indent-demo-line:focus-visible { outline: 2px solid var(--c-mark); outlin
   fill: var(--dit-selected) !important; stroke: var(--dit-blue) !important; stroke-width: 3px !important;
 }
 #flowchart g.node.step-active .nodeLabel { font-weight: 700; }
-@media (max-width: 740px) {
-  .topbar .brand-name { font-size: 22px; }
-  .topbar .brand-name .author { font-size: 10px; }
-  .topbar .dit-link { width: 38px; height: 44px; margin-right: 6px; }
-  .dit-link img { width: 69px; height: 69px; }
-}
-@media (prefers-color-scheme: dark) {
-  #flowchart g.node.step-active > :is(rect, polygon, circle, ellipse, path) { fill: #e8f2ff !important; stroke: #075bb8 !important; }
+@media (max-width: 389px) {
+  .topbar { column-gap: 4px; }
+  .topbar:has(> .sidebar-toggle) .brand { max-width: calc(100% - 140px); }
+  .topbar > .sidebar-toggle { padding-inline: 1px; width: 40px; font-size: 12px; }
+  .topbar > .sidebar-toggle .icon, .topbar-tools:has(#save-png) .icon { display: none; }
+  .topbar .topbar-tools:has(#save-png) .btn { padding-inline: 4px; font-size: 13px; }
 }
 @media (forced-colors: active) {
   :focus-visible { outline-color: Highlight !important; }

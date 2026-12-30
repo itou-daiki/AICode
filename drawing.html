@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <script src="module/dit-theme.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>easyCode - 03 スケッチ</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -16,7 +17,7 @@
     :root { --c-accent: var(--c-drawing); }
     html, body { height: 100%; overflow: hidden; }
 
-    #shell { display: flex; height: calc(100vh - var(--topbar-h)); overflow: hidden; }
+    #shell { display: flex; height: calc(100dvh - var(--topbar-h) - var(--footer-h)); overflow: hidden; }
 
     #workbench {
       flex: 1 1 auto;
@@ -145,6 +146,10 @@
     }
     @media (max-width: 600px) {
       .stage-column { min-height: 680px; }
+      #stage-tabs .tabs button { padding-inline: 4px; font-size: 13px; }
+      #stage-tabs .icon { display: none; }
+      #panel-code .panel-tools { gap: 2px; }
+      #panel-code .panel-tools .tool-btn { padding-inline: 4px; font-size: 13px; }
     }
   </style>
 </head>
@@ -155,12 +160,13 @@
   </div>
 
   <header class="topbar">
-    <a class="dit-link" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）"><img src="dit-lab.png" alt="DIT-Lab" width="86" height="86"></a>
+    <a data-dit-logo href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer"><img src="dit-lab.svg" alt="Dit-Lab."></a>
+    <div class="brand">
+      <a class="brand-name" href="index.html">easyCode</a>
+      <a data-dit-credit="header" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a>
+    </div>
+    <button type="button" data-dit-theme-toggle aria-label="ダークモード" aria-pressed="false"></button>
     <button id="toggle-sidebar" class="btn sidebar-toggle" aria-expanded="false" data-label="ヒント"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 4h5a2 2 0 0 1 2 2v10a2 2 0 0 0-2-2H4z"/><path d="M16 4h-5a2 2 0 0 0-2 2v10a2 2 0 0 1 2-2h5z"/></svg><span class="sidebar-toggle-label">ヒント</span></button>
-    <a class="brand" href="index.html">
-      <span class="brand-name">easyCode<small class="author">Created by Dit-Lab,(Daiki ITO)</small><small>03 スケッチ</small></span>
-    </a>
-    <span class="topbar-divider"></span>
 
     <div class="topbar-tools">
       <button id="run-btn" class="btn btn-run" disabled><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M6 4l10 6-10 6z"/></svg>実行</button>
@@ -378,6 +384,7 @@
     </div>
   </div>
 
+  <footer class="app-footer"><a data-dit-credit="footer" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a></footer>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/comment/comment.js"></script>

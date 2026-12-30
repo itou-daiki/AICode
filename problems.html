@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <script src="module/dit-theme.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>easyCode - レッスンモードへ移動します</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -11,12 +12,21 @@
   <link rel="stylesheet" href="css/theme.css">
 </head>
 <body>
+  <header class="topbar">
+    <a data-dit-logo href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer"><img src="dit-lab.svg" alt="Dit-Lab."></a>
+    <div class="brand">
+      <a class="brand-name" href="index.html">easyCode</a>
+      <a data-dit-credit="header" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a>
+    </div>
+    <button type="button" data-dit-theme-toggle aria-label="ダークモード" aria-pressed="false"></button>
+  </header>
   <div class="empty-state" style="padding: 3rem 1rem;">
     <span class="big"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M4 4h5a2 2 0 0 1 2 2v10a2 2 0 0 0-2-2H4z"/><path d="M16 4h-5a2 2 0 0 0-2 2v10a2 2 0 0 1 2-2h5z"/></svg></span>
     <p>問題モードは「レッスンモード」になりました。</p>
     <p><a href="lessons.html">レッスンモードを開く</a></p>
   </div>
 
+  <footer class="app-footer"><a data-dit-credit="footer" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a></footer>
   <script>
     // # のあとに問題を指す文字が付いていても、そのまま持っていく
     location.replace('lessons.html' + location.search + location.hash);

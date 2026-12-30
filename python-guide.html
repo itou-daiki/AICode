@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <script src="module/dit-theme.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Python プログラミングガイド | easyCode</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -56,7 +57,6 @@
       transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
     }
     #toc a:hover { background: var(--c-surface-2); color: var(--c-ink); }
-    #toc a.is-current { background: var(--c-brand-soft); color: var(--c-brand-ink); }
 
     /* 見出し */
     .page-intro {
@@ -136,7 +136,7 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .code-actions button:hover { background: var(--c-brand); border-color: var(--c-brand); color: #fff; }
+    .code-actions button:hover { background: var(--c-brand); border-color: var(--c-brand); color: var(--c-ink-on-mark); }
 
     /* Python と共通テスト表記の対応表 */
     .ref-table {
@@ -248,7 +248,7 @@
       padding: 0.5em 1em;
       border-radius: var(--r-md);
       background: var(--c-brand);
-      color: #fff;
+      color: var(--c-ink-on-mark);
       font-size: var(--text-base);
       font-weight: 600;
       text-decoration: none;
@@ -258,17 +258,19 @@
     @media (max-width: 900px) {
       #shell { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4) var(--sp-3) var(--sp-6); }
       #toc { position: static; max-height: none; }
-      .section { padding: var(--sp-4) var(--sp-3); }
+      .section, .page-intro, footer { padding: var(--sp-4) var(--sp-3); }
+      .page-intro h1 { font-size: var(--text-xl); text-wrap: balance; }
     }
   </style>
 </head>
 <body>
   <header class="topbar">
-    <a class="dit-link" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）"><img src="dit-lab.png" alt="DIT-Lab" width="86" height="86"></a>
-    <a class="brand" href="index.html">
-      <span class="brand-name">easyCode<small class="author">Created by Dit-Lab,(Daiki ITO)</small><small>04 早見表</small></span>
-    </a>
-    <div class="topbar-tools"></div>
+    <a data-dit-logo href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer"><img src="dit-lab.svg" alt="Dit-Lab."></a>
+    <div class="brand">
+      <a class="brand-name" href="index.html">easyCode</a>
+      <a data-dit-credit="header" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a>
+    </div>
+    <button type="button" data-dit-theme-toggle aria-label="ダークモード" aria-pressed="false"></button>
     <div class="topbar-end">
       <nav class="mode-switch" aria-label="モードの切り替え">
         <a href="index.html" title="コードとブロックと図を行き来して、試す"><span class="lane">01</span><span class="label">コーディング</span></a>
@@ -874,7 +876,7 @@ i を 0 から 要素数(Data)-1 まで 1 ずつ増やしながら繰り返す:
         <a href="drawing.html" class="nav-btn">03 スケッチを開く</a>
       </div>
       <p class="muted" style="margin-top: 1em;">
-        Created by Dit-Lab.(Daiki ITO) — ブラウザの中で動く Python
+        <a data-dit-credit="footer" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a>
       </p>
     </footer>
     </div>

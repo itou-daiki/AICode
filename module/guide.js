@@ -4,7 +4,7 @@
 // ・コードのかたまりに「コピー」と「試す」を付ける
 //   （「試す」を押すと、そのコードが 01 コーディングで開く）
 
-import { toast, urlWithCode } from './ui.js';
+import { watchToc, toast, urlWithCode } from './ui.js';
 import { setIconLabel } from './icons.js';
 
 /** 見出しから目次を作る */
@@ -28,17 +28,7 @@ function buildToc() {
     links.appendChild(link);
   }
 
-  // いま画面に入っている見出しを目次で光らせる
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      links.querySelectorAll('a').forEach(a => {
-        a.classList.toggle('is-current', a.getAttribute('href') === `#${entry.target.id}`);
-      });
-    }
-  }, { rootMargin: '-10% 0px -70% 0px' });
-
-  sections.forEach(section => observer.observe(section));
+  watchToc(links, sections);
 }
 
 /** コードのかたまりに「コピー」と「試す」を付ける */

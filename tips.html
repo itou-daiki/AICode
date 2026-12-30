@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <script src="module/dit-theme.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>つまずき解説 | easyCode</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -43,7 +44,6 @@
       border-left: 2px solid transparent;
     }
     #toc a:hover { color: var(--c-ink); background: var(--c-paper-2); }
-    #toc a.is-current { color: var(--c-ink); border-left-color: var(--c-mark); background: var(--c-mark-faint); }
 
     main { min-width: 0; }
     .page-intro h1 { margin: 0 0 var(--sp-2); font-size: var(--text-2xl, 1.8rem); }
@@ -111,11 +111,12 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="dit-link" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）"><img src="dit-lab.png" alt="DIT-Lab" width="86" height="86"></a>
-    <a class="brand" href="index.html">
-      <span class="brand-name">easyCode<small class="author">Created by Dit-Lab,(Daiki ITO)</small><small>つまずき解説</small></span>
-    </a>
-    <div class="topbar-tools"></div>
+    <a data-dit-logo href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer"><img src="dit-lab.svg" alt="Dit-Lab."></a>
+    <div class="brand">
+      <a class="brand-name" href="index.html">easyCode</a>
+      <a data-dit-credit="header" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a>
+    </div>
+    <button type="button" data-dit-theme-toggle aria-label="ダークモード" aria-pressed="false"></button>
     <div class="topbar-end">
       <nav class="mode-switch" aria-label="モードの切り替え">
         <a href="index.html" title="コードとブロックと図を行き来して、試す"><span class="lane">01</span><span class="label">コーディング</span></a>
@@ -338,6 +339,7 @@
     </main>
   </div>
 
+  <footer class="app-footer"><a data-dit-credit="footer" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a></footer>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/selection/mark-selection.js"></script>

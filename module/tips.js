@@ -9,7 +9,7 @@ import { attachBlockScope, enclosingHeaders } from './blockscope.js';
 import { attachHalfWidth } from './halfwidth.js';
 import { attachLineDrag } from './linedrag.js';
 import { attachIndentCheck } from './indentcheck.js';
-import { urlWithCode, makeEditorFriendly } from './ui.js';
+import { watchToc, urlWithCode, makeEditorFriendly } from './ui.js';
 
 /* ============================================================
  * 1. 目次
@@ -24,13 +24,7 @@ function buildToc() {
     link.textContent = topic.querySelector('h2').textContent.replace(/^\d+/, '').trim();
     links.appendChild(link);
   }
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      links.querySelectorAll('a').forEach(a => a.classList.toggle('is-current', a.getAttribute('href') === `#${entry.target.id}`));
-    }
-  }, { rootMargin: '-15% 0px -70% 0px' });
-  topics.forEach(t => observer.observe(t));
+  watchToc(links, topics);
 }
 
 /* ============================================================

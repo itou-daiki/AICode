@@ -60,7 +60,7 @@ web
 
 - レッスン 84 問（`lessons/*.json`、`problems/*.json`）。すべて実行して答えを照合済み
 - 共通テスト用プログラム表記の根拠：大学入試センター公表資料
-- 作者表記：Dit-Lab.(Daiki ITO)
+- 作者表記はヘッダーとフッターに `Created by Dit-Lab,(Daiki ITO)` を置く。
 - 実在しないもの（作ってはいけないもの）：利用者数、導入校、成績向上の実績、価格
 
 ## Product Principles

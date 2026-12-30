@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <script src="module/dit-theme.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>easyCode - レッスンモード</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -18,7 +19,7 @@
 
     #shell {
       display: flex;
-      height: calc(100vh - var(--topbar-h) - var(--gutter));
+      height: calc(100dvh - var(--topbar-h) - var(--footer-h) - var(--gutter));
       overflow: hidden;
       /* 両端と下に必ず余白を残す。地の方眼がここから覗く */
       margin: 0 var(--gutter) var(--gutter);
@@ -389,12 +390,13 @@
   </div>
 
   <header class="topbar">
-    <a class="dit-link" href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer" aria-label="DIT-Lab（新しいタブで開く）"><img src="dit-lab.png" alt="DIT-Lab" width="86" height="86"></a>
+    <a data-dit-logo href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer"><img src="dit-lab.svg" alt="Dit-Lab."></a>
+    <div class="brand">
+      <a class="brand-name" href="index.html">easyCode</a>
+      <a data-dit-credit="header" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a>
+    </div>
+    <button type="button" data-dit-theme-toggle aria-label="ダークモード" aria-pressed="false"></button>
     <button id="toggle-nav" class="btn sidebar-toggle" aria-expanded="true" data-label="一覧"><svg viewBox="0 0 20 20" class="icon" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg><span class="sidebar-toggle-label">一覧</span></button>
-    <a class="brand" href="index.html">
-      <span class="brand-name">easyCode<small class="author">Created by Dit-Lab,(Daiki ITO)</small><small>02 レッスン</small></span>
-    </a>
-    <span class="topbar-divider"></span>
 
     <div class="topbar-tools">
       <button id="prev-problem" class="btn btn-sm">‹ 前</button>
@@ -584,6 +586,7 @@
     </section>
   </div>
 
+  <footer class="app-footer"><a data-dit-credit="footer" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a></footer>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/lib/codemirror.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/python/python.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/addon/comment/comment.js"></script>

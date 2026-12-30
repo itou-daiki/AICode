@@ -1,20 +1,8 @@
 /* 01 コーディング。作業領域は画面幅を使い、見出しと実行操作を分ける。 */
-.topbar { flex-wrap: wrap; column-gap: 8px; padding: 0 var(--dit-gutter); }
-.topbar .brand { min-height: 72px; padding-inline: 0 12px; }
-.topbar-end { margin-inline: auto; }
-.mode-switch { border: 0; gap: 4px; }
-.mode-switch a {
-  min-width: 0; border: 0; padding: 8px 14px; gap: 6px; flex-direction: row; align-items: center;
-}
-.mode-switch .lane { font: 700 14px/1 var(--dit-numeric); letter-spacing: 0; }
-.mode-switch .label { font-size: 15px; }
 .header-actions { order: 1; display: flex; align-items: center; gap: 8px; }
 .header-actions .btn { border-color: var(--dit-line); font-size: 14px; padding: 6px 10px; }
 #clear-btn { margin: 0; border-color: transparent; }
-.topbar-tools {
-  order: 2; flex: 1 0 100%; border: 0; border-top: 1px solid var(--dit-line);
-  padding: 8px 0; gap: 8px; align-items: center; flex-wrap: nowrap;
-}
+.topbar-tools { flex-wrap: nowrap; }
 .topbar-tools :is(#run-btn,#step-btn) { font-size: 16px; padding: 6px 20px; min-height: 44px; gap: 8px; }
 .topbar-tools :is(#run-btn,#step-btn) .icon { width: 18px; height: 18px; }
 #step-btn { background: var(--dit-paper); border: 1px solid var(--dit-blue); color: var(--dit-blue); box-shadow: none; }
@@ -188,35 +176,27 @@ body.step-mode #output { grid-area: out; height: 100%; min-height: 0; overflow: 
 .var-now { font-size: 1.125rem; }
 .var-key { font-size: 12px; }
 @media (min-width: 1001px) and (max-height: 765px) {
-  .topbar .brand { min-height: 60px; }
+  .brand { min-height: 60px; }
   #workspace { padding-block: 8px; gap: 8px; }
   .panel-head, #panel-code .panel-head { min-height: 40px; padding-block: 2px; }
   .step-bar { padding-block: 4px; }
   body.step-mode .step-caption { padding-block: 4px; max-height: 5em; }
 }
 @media (max-width: 1160px) {
-  .mode-switch a { padding-inline: 8px; }
   .header-actions { gap: 3px; }
-  .topbar { padding-inline: 16px; }
   #workspace { padding-inline: 16px; }
   #sync-chip.is-live { display: none; }
 }
 @media (max-width: 1000px) {
   html, body { height: auto; }
   #layout-switch { display: none; }
-  .topbar { padding: 0 12px; }
-  .topbar .brand { min-height: 56px; padding-right: 0; }
-  .topbar-end { order: 2; width: 100%; }
-  .header-actions { margin-left: auto; }
-  .mode-switch { width: 100%; gap: 0; border-top: 1px solid var(--dit-line); }
-  .mode-switch a { flex: 1; min-height: 40px; padding: 4px; text-align: center; }
-  .topbar-tools { order: 3; display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 0; }
+  .topbar-tools { flex-wrap: wrap; }
   body.layout-2 #stage-tabs { margin-left: auto; }
   .topbar-tools :is(#run-btn,#step-btn) { padding-inline: 12px; }
   .topbar-tools .tabs button { padding-inline: 8px; }
   #workspace {
     flex: none; padding: 8px; gap: 8px; min-height: 0;
-    height: max(560px, calc(100dvh - var(--topbar-h)));
+    height: max(560px, calc(100dvh - var(--topbar-h) - var(--footer-h)));
   }
   body.layout-2:not(.has-max) #workspace {
     grid-template-columns: minmax(0,1fr);
@@ -225,6 +205,10 @@ body.step-mode #output { grid-area: out; height: 100%; min-height: 0; overflow: 
   }
   body.layout-2.step-mode:not(.has-max) #workspace {
     grid-template-rows: minmax(186px, 1fr) max(348px, 56%);
+  }
+  /* 入力の履歴や解説リンクがあっても、エラーの行と理由を一緒に読めるようにする。 */
+  body.layout-2:not(.has-max, .step-mode) #workspace:has(#output .run-error) {
+    grid-template-rows: minmax(186px, 1fr) max(374px, 63%);
   }
   #output-body #runtime-input-container { padding: 8px; }
   #runtime-input-container label { overflow-wrap: anywhere; }
@@ -247,12 +231,8 @@ body.step-mode #output { grid-area: out; height: 100%; min-height: 0; overflow: 
   .var-card, .var-card.is-focus, .var-card.is-changed { padding: 6px 8px; gap: 6px; }
 }
 @media (max-width: 740px) {
-  .topbar { column-gap: 0; padding-inline: 8px; }
   .topbar .header-actions .btn { min-height: 36px; min-width: 36px; font-size: 13px; padding: 4px 6px; }
   .header-actions .btn .icon { display: none; }
-  .mode-switch .lane { display: none; }
-  .mode-switch .label { font-size: min(3.55vw, 14px); white-space: nowrap; }
-  .mode-switch a { min-height: 36px; }
   .topbar-tools { justify-content: center; }
   .topbar-tools :is(#run-btn,#step-btn) { flex: 1 1 auto; }
   body.step-mode #run-btn { flex: none; }
@@ -286,20 +266,30 @@ body.step-mode #output { grid-area: out; height: 100%; min-height: 0; overflow: 
   .var-tag, .var-type, .var-trail { font-size: 12px; }
   .var-value { margin: 0; font-size: 16px; }
 }
+/* 右上を空け、狭い端末の補助操作は実行ボタンの横にまとめる。 */
+@media (max-width: 480px) {
+  .topbar { padding-bottom: 6px; }
+  .topbar [data-dit-theme-toggle] { margin-left: auto; }
+  .topbar-end { margin-bottom: 6px; border-bottom: 1px solid var(--dit-line); }
+  .topbar-tools { display: contents; }
+  .topbar-tools :is(#run-btn, #step-btn, .step-guide) { order: 4; }
+  .topbar-tools :is(#run-btn, #step-btn) { font-size: 15px; padding-inline: 6px; gap: 4px; }
+  .topbar .header-actions { order: 5; gap: 4px; }
+  .topbar .header-actions .btn { min-height: 40px; }
+  .header-actions :is(#share-btn, #clear-btn) span { display: none; }
+  .header-actions :is(#share-btn, #clear-btn) .icon { display: block; width: 17px; height: 17px; }
+  #stage-tabs { order: 6; margin-top: 6px; }
+}
 @media (max-width: 389px) {
-  .topbar .brand-name { font-size: 20px; }
-  .topbar .brand-name .author { font-size: 9px; }
-  #share-btn .icon, #clear-btn .icon { display: block; }
-  #share-btn span, #clear-btn span, .code-label, #panel-output:has(#locate-error:not([hidden])) #run-state { display: none; }
+  .topbar-tools :is(#run-btn, #step-btn) { font-size: 14px; }
+  .topbar-tools :is(#run-btn, #step-btn) .icon { display: none; }
+  .topbar .header-actions .btn { padding-inline: 4px; }
+  .code-label, #panel-output:has(#locate-error:not([hidden])) #run-state { display: none; }
   #output-clear { font-size: 0; gap: 0; }
   body.step-mode #blocks-tidy { font-size: 0; gap: 0; }
   #panel-code .cm-scope-label { display: none; }
   #panel-code .CodeMirror, body.step-mode #panel-code .CodeMirror { --editor-size: .9375rem; }
   #panel-code .cm-drag-gutter, #panel-code .cm-drag-handle { width: 22px; }
-  .topbar .dit-link { width: 32px; margin-right: 3px; }
-  .topbar .brand { padding-right: 0; }
-  .topbar .header-actions .btn { padding-inline: 3px; min-width: 30px; font-size: 12px; }
-  .mode-switch a { padding-inline: 0; }
   .topbar-tools .tabs button { font-size: 13px; }
   .panel-title { font-size: 14px; }
   .panel-tools .tool-btn { min-width: 32px; padding-inline: 4px; font-size: 13px; }

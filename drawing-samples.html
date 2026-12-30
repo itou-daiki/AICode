@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <script src="module/dit-theme.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>easyCode - サンプルは 03 スケッチへ</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -12,14 +13,22 @@
     .container { max-width: 640px; margin: 0 auto; padding: var(--sp-7) var(--sp-4); text-align: center; }
     .card { padding: var(--sp-6); background: var(--c-surface); border: 1px solid var(--c-line);
             border-radius: var(--r-lg); box-shadow: var(--sh-1); }
+    body { min-height: 100dvh; display: flex; flex-direction: column; }
+    .container { flex: 1; }
+    @media (max-width: 480px) {
+      .container, .card { padding: var(--sp-4) var(--sp-3); }
+      h1 { font-size: var(--text-xl); text-wrap: balance; }
+    }
   </style>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="index.html">
-      <span class="brand-name">easyCode<small class="author">Created by Dit-Lab,(Daiki ITO)</small><small>03 スケッチ</small></span>
-    </a>
-    <div class="topbar-tools"></div>
+    <a data-dit-logo href="https://dit-lab.jp/" target="_blank" rel="noopener noreferrer"><img src="dit-lab.svg" alt="Dit-Lab."></a>
+    <div class="brand">
+      <a class="brand-name" href="index.html">easyCode</a>
+      <a data-dit-credit="header" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a>
+    </div>
+    <button type="button" data-dit-theme-toggle aria-label="ダークモード" aria-pressed="false"></button>
     <div class="topbar-end">
       <nav class="mode-switch" aria-label="モードの切り替え">
         <a href="index.html" title="コードとブロックと図を行き来して、試す"><span class="lane">01</span><span class="label">コーディング</span></a>
@@ -38,5 +47,6 @@
       <a class="btn btn-accent" href="drawing.html">03 スケッチをひらく</a>
     </div>
   </div>
+  <footer class="app-footer"><a data-dit-credit="footer" href="https://dit-lab.jp/profile/" target="_blank" rel="noopener noreferrer">Created by Dit-Lab,(Daiki ITO)</a></footer>
 </body>
 </html>
